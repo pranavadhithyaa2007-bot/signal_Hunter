@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071311">
+  <title>Signal Hunter — The Quiet Wilds</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #e7f2dc;
+      --muted: #91a995;
+      --mint: #a7f4bd;
+      --lime: #d7f58a;
+      --line: rgba(195, 234, 195, .13);
+      --panel: rgba(12, 27, 24, .88);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      padding: 28px clamp(14px, 4vw, 56px) 24px;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(39, 78, 60, .25), transparent 58%),
+        #071311;
+      color: var(--ink);
+      font: 14px/1.5 "Segoe UI", "Trebuchet MS", sans-serif;
+    }
+
+    .app { width: min(1120px, 100%); margin: 0 auto; }
+    .masthead, .brand, .hud, .hud-group, .game-footer, .controls, .signal-count {
+      display: flex;
+      align-items: center;
+    }
+    .masthead { justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+    .brand { gap: 13px; }
+    .brand-mark {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      border: 1px solid rgba(167, 244, 189, .28);
+      border-radius: 12px;
+      background: rgba(167, 244, 189, .08);
+      color: var(--mint);
+      font-size: 22px;
+      box-shadow: inset 0 0 20px rgba(167, 244, 189, .06);
+    }
+    .eyebrow, .section-label {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .19em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; font-size: 17px; line-height: 1.25; letter-spacing: .11em; }
+    .brand .eyebrow { margin-bottom: 3px; }
+    .chapter { color: var(--muted); font-size: 12px; letter-spacing: .04em; }
+
+    .game-shell {
+      overflow: hidden;
+      border: 1px solid rgba(183, 227, 187, .17);
+      border-radius: 17px;
+      background: #101c17;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, .4), 0 0 50px rgba(71, 133, 86, .08);
+    }
+    .hud {
+      min-height: 76px;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 22px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(90deg, rgba(14, 30, 25, .98), rgba(17, 35, 29, .92));
+    }
+    .hud-group { gap: 28px; }
+    .hud-block { min-width: 93px; }
+    .section-label { display: block; margin-bottom: 4px; font-size: 9px; }
+    .value { font-size: 13px; font-weight: 650; letter-spacing: .04em; }
+    .signal-count { gap: 5px; }
+    .pip {
+      width: 9px;
+      height: 9px;
+      border: 1px solid rgba(167, 244, 189, .34);
+      border-radius: 3px;
+      transform: rotate(45deg);
+    }
+    .pip.found {
+      border-color: var(--mint);
+      background: var(--mint);
+      box-shadow: 0 0 11px rgba(167, 244, 189, .55);
+    }
+    .hearts { color: #ff9a88; letter-spacing: .14em; }
+    .hud-side { display: flex; align-items: center; gap: 12px; }
+    .status-tag {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border: 1px solid rgba(167, 244, 189, .13);
+      border-radius: 99px;
+      color: #afc5b2;
+      font-size: 10px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #75d893;
+      box-shadow: 0 0 10px #75d893;
+    }
+
+    .viewport { position: relative; height: min(64vh, 590px); min-height: 360px; background: #17241b; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      background: rgba(5, 14, 12, .5);
+      backdrop-filter: blur(5px);
+      transition: opacity .25s ease, visibility .25s ease;
+    }
+    .overlay.hidden { visibility: hidden; opacity: 0; pointer-events: none; }
+    .dialog {
+      width: min(440px, 100%);
+      padding: 34px clamp(23px, 5vw, 44px);
+      border: 1px solid rgba(174, 231, 183, .2);
+      border-radius: 16px;
+      background: rgba(11, 25, 21, .94);
+      text-align: center;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .4), inset 0 1px rgba(255,255,255,.025);
+    }
+    .dialog-icon {
+      display: grid;
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 17px;
+      place-items: center;
+      border: 1px solid rgba(167, 244, 189, .27);
+      border-radius: 16px;
+      color: var(--mint);
+      font-size: 25px;
+      background: rgba(167, 244, 189, .07);
+    }
+    .dialog .eyebrow { margin: 0 0 7px; color: var(--mint); }
+    .dialog h2 { margin: 0 0 10px; font-size: clamp(24px, 5vw, 32px); line-height: 1.15; letter-spacing: -.025em; }
+    .dialog p { margin: 0 auto 22px; max-width: 340px; color: #a8b9a9; font-size: 13px; }
+    .primary-button {
+      min-width: 164px;
+      padding: 11px 20px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--mint);
+      color: #10251a;
+      font: inherit;
+      font-weight: 750;
+      letter-spacing: .04em;
+      cursor: pointer;
+      transition: transform .15s, background .15s, box-shadow .15s;
+      box-shadow: 0 5px 22px rgba(167, 244, 189, .12);
+    }
+    .primary-button:hover { transform: translateY(-2px); background: #c1ffd0; box-shadow: 0 8px 26px rgba(167, 244, 189, .2); }
+    .primary-button:focus-visible, .scan-button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+
+    .game-footer {
+      min-height: 61px;
+      justify-content: space-between;
+      gap: 15px;
+      padding: 10px 20px;
+      border-top: 1px solid var(--line);
+      background: rgba(11, 24, 20, .95);
+    }
+    .controls { gap: 15px; color: #a6b8a7; font-size: 11px; }
+    .control { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+    kbd {
+      min-width: 23px;
+      padding: 3px 6px;
+      border: 1px solid rgba(199, 224, 199, .17);
+      border-radius: 5px;
+      background: rgba(232, 247, 224, .055);
+      color: #d0ddcd;
+      font: 10px "Segoe UI", sans-serif;
+      text-align: center;
+    }
+    .scan-button {
+      padding: 8px 12px;
+      border: 1px solid rgba(167, 244, 189, .22);
+      border-radius: 7px;
+      background: rgba(167, 244, 189, .07);
+      color: var(--mint);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 650;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .scan-button:disabled { opacity: .48; cursor: default; }
+    .bottom-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; color: #728579; font-size: 10px; letter-spacing: .04em; }
+    .bottom-note strong { color: #9eb4a2; font-weight: 600; }
+
+    @media (max-width: 650px) {
+      body { padding: 17px 12px; }
+      .masthead { margin-bottom: 13px; }
+      .chapter { display: none; }
+      .hud { min-height: 67px; padding: 12px; }
+      .hud-group { gap: 13px; }
+      .hud-block { min-width: 0; }
+      .hud-side .status-tag { padding: 6px 8px; }
+      .viewport { height: min(65vh, 590px); min-height: 360px; }
+      .game-footer { align-items: flex-start; padding: 11px 12px; }
+      .controls { flex-wrap: wrap; gap: 8px 11px; }
+      .control { gap: 5px; }
+      .bottom-note { font-size: 9px; }
+    }
+    @media (max-width: 410px) {
+      .status-tag { display: none !important; }
+      .controls .control:nth-child(3) { display: none; }
+      .viewport { min-height: 340px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="masthead">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">⌁</div>
+        <div>
+          <div class="eyebrow">Field journal · 07:42</div>
+          <h1>SIGNAL HUNTER</h1>
+        </div>
+      </div>
+      <div class="chapter">THE QUIET WILDS&nbsp; / &nbsp;EXPEDITION 01</div>
+    </header>
+
+    <section class="game-shell" aria-label="Signal Hunter game">
+      <div class="hud">
+        <div class="hud-group">
+          <div class="hud-block">
+            <span class="section-label">Echoes found</span>
+            <div class="signal-count" id="signalCount" aria-label="0 of 5 echoes found"></div>
+          </div>
+          <div class="hud-block">
+            <span class="section-label">Vitality</span>
+            <div class="value hearts" id="health" aria-label="3 hearts">♥ ♥ ♥</div>
+          </div>
+          <div class="hud-block">
+            <span class="section-label">Region</span>
+            <div class="value">Mosslight</div>
+          </div>
+        </div>
+        <div class="hud-side">
+          <div class="status-tag"><span class="status-dot"></span><span id="statusText">Awaiting signal</span></div>
+        </div>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <canvas id="game" aria-label="Top-down adventure game. Use arrow keys or WASD to move, and space to scan for echoes."></canvas>
+        <div class="overlay" id="overlay">
+          <div class="dialog">
+            <div class="dialog-icon" id="dialogIcon" aria-hidden="true">⌁</div>
+            <p class="eyebrow" id="dialogEyebrow">A quiet world is listening</p>
+            <h2 id="dialogTitle">Find the lost echoes.</h2>
+            <p id="dialogText">The old relay has gone silent. Sweep the wilds for five signal echoes, avoid the roaming sentinels, and bring the beacon back to life.</p>
+            <button class="primary-button" id="startButton" type="button">Begin expedition</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="game-footer">
+        <div class="controls" aria-label="Game controls">
+          <span class="control"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <span class="control"><kbd>SPACE</kbd> Ping</span>
+          <span class="control"><kbd>SHIFT</kbd> Sprint</span>
+        </div>
+        <button class="scan-button" id="scanButton" type="button" disabled>◎ &nbsp;Scan pulse</button>
+      </footer>
+    </section>
+    <div class="bottom-note">
+      <span>Keep your ears open. The forest answers in waves.</span>
+      <span><strong>TIP</strong> &nbsp;A pulse reveals nearby echoes.</span>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const viewport = document.getElementById("viewport");
+      const overlay = document.getElementById("overlay");
+      const startButton = document.getElementById("startButton");
+      const scanButton = document.getElementById("scanButton");
+      const signalCount = document.getElementById("signalCount");
+      const healthLabel = document.getElementById("health");
+      const statusText = document.getElementById("statusText");
+      const dialogIcon = document.getElementById("dialogIcon");
+      const dialogEyebrow = document.getElementById("dialogEyebrow");
+      const dialogTitle = document.getElementById("dialogTitle");
+      const dialogText = document.getElementById("dialogText");
+
+      const WORLD = { width: 2200, height: 1600 };
+      const TOTAL_ECHOES = 5;
+      const SCAN_RADIUS = 460;
+      const SCAN_DURATION = 1.65;
+      const SCAN_COOLDOWN = 3.1;
+      const keys = new Set();
+      const player = { x: 1100, y: 800, radius: 13, speed: 205, health: 3, invulnerable: 0, facing: 0 };
+      const camera = { x: 0, y: 0 };
+      const echoes = [
+        { x: 1060, y: 250, found: false, revealed: false, radio: true },
+        { x: 405, y: 360, found: false, revealed: false },
+        { x: 1835, y: 480, found: false, revealed: false },
+        { x: 605, y: 1260, found: false, revealed: false },
+        { x: 1710, y: 1255, found: false, revealed: false }
+      ];
+      const sentinels = [
+        { x: 750, y: 560, anchorX: 750, anchorY: 560, phase: .3, speed: 36 },
+        { x: 1515, y: 900, anchorX: 1515, anchorY: 900, phase: 2.6, speed: 31 },
+        { x: 1020, y: 1330, anchorX: 1020, anchorY: 1330, phase: 4.1, speed: 34 }
+      ];
+      const rocks = [
+        [250,210,50,24],[590,150,43,22],[890,370,54,24],[1340,220,48,22],[1740,210,55,26],[2010,350,48,22],
+        [250,650,48,24],[510,770,58,25],[890,700,48,22],[1300,600,58,25],[1810,760,49,22],[2050,650,48,25],
+        [350,1040,52,24],[850,1120,48,22],[1260,1000,54,25],[1580,1120,48,22],[1940,1040,54,24],
+        [275,1400,48,23],[950,1460,52,25],[1400,1410,48,22],[1980,1430,56,25]
+      ];
+      const trailPaths = [
+        [[50, 835], [260, 800], [410, 790], [700, 855], [1000, 805], [1290, 835], [1590, 780], [1870, 815], [2160, 770]],
+        [[1000, 805], [900, 650], [900, 470], [1050, 315]],
+        [[1320, 820], [1480, 940], [1600, 1115], [1740, 1310]],
+        [[700, 855], [610, 1010], [520, 1190], [410, 1400]]
+      ];
+      const trees = [];
+      const groundDetails = [];
+      let seed = 90742;
+      function random() {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      function distanceToSegment(px, py, ax, ay, bx, by) {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+        return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+      }
+
+      function nearTrail(x, y, clearance) {
+        for (const path of trailPaths) {
+          for (let i = 1; i < path.length; i++) {
+            const [ax, ay] = path[i - 1];
+            const [bx, by] = path[i];
+            if (distanceToSegment(x, y, ax, ay, bx, by) < clearance) return true;
+          }
+        }
+        return false;
+      }
+
+      for (let i = 0; i < 420; i++) {
+        const x = 70 + random() * (WORLD.width - 140);
+        const y = 70 + random() * (WORLD.height - 140);
+        if (Math.hypot(x - 1100, y - 800) > 130 && !nearTrail(x, y, 65)) {
+          trees.push({ x, y, r: 18 + random() * 17, shade: Math.floor(random() * 4), lean: (random() - .5) * .22 });
+        }
+      }
+      for (let i = 0; i < 290; i++) {
+        const x = 40 + random() * (WORLD.width - 80);
+        const y = 40 + random() * (WORLD.height - 80);
+        if (!nearTrail(x, y, 48)) groundDetails.push({ x, y, size: 2 + random() * 4, type: random() });
+      }
+
+      let state = "ready";
+      let lastTime = 0;
+      let elapsed = 0;
+      let scanTimer = 0;
+      let cooldown = 0;
+      let pulseRadius = 0;
+      let messageTimer = 0;
+      let transientMessage = "";
+      let viewportWidth = 0;
+      let viewportHeight = 0;
+
+      function resize() {
+        const rect = viewport.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewportWidth = rect.width;
+        viewportHeight = rect.height;
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      new ResizeObserver(resize).observe(viewport);
+      resize();
+
+      function updateHud() {
+        const found = echoes.filter(echo => echo.found).length;
+        signalCount.replaceChildren();
+        for (let i = 0; i < TOTAL_ECHOES; i++) {
+          const pip = document.createElement("span");
+          pip.className = `pip${i < found ? " found" : ""}`;
+          pip.setAttribute("aria-hidden", "true");
+          signalCount.append(pip);
+        }
+        signalCount.setAttribute("aria-label", `${found} of ${TOTAL_ECHOES} echoes found`);
+        healthLabel.textContent = `${"♥ ".repeat(player.health).trim()}${player.health < 1 ? "—" : ""}`;
+        healthLabel.setAttribute("aria-label", `${player.health} ${player.health === 1 ? "heart" : "hearts"}`);
+        scanButton.disabled = state !== "playing" || cooldown > 0;
+        if (state === "playing") {
+          statusText.textContent = scanTimer > 0 ? "Pulse active" : echoes.some(echo => echo.revealed && !echo.found) ? "Echo in range" : "Searching";
+        } else if (state === "ready") {
+          statusText.textContent = "Awaiting signal";
+        } else {
+          statusText.textContent = state === "won" ? "Beacon restored" : "Expedition ended";
+        }
+      }
+
+      function startGame() {
+        if (state === "ready" || state === "won" || state === "lost") {
+          if (state !== "ready") resetGame();
+          state = "playing";
+          overlay.classList.add("hidden");
+          updateHud();
+          lastTime = performance.now();
+        }
+      }
+
+      function resetGame() {
+        player.x = 1100; player.y = 800; player.health = 3; player.invulnerable = 0;
+        echoes.forEach(echo => { echo.found = false; echo.revealed = false; });
+        sentinels.forEach((s, i) => { s.x = s.anchorX; s.y = s.anchorY; s.phase = [.3, 2.6, 4.1][i]; });
+        scanTimer = 0; cooldown = 0; pulseRadius = 0; elapsed = 0; transientMessage = "";
+        updateHud();
+      }
+
+      function finishGame(won) {
+        state = won ? "won" : "lost";
+        overlay.classList.remove("hidden");
+        scanButton.disabled = true;
+        dialogIcon.textContent = won ? "✦" : "↻";
+        dialogEyebrow.textContent = won ? "Signal restored · expedition complete" : "The wilds have quieted";
+        dialogTitle.textContent = won ? "The beacon remembers." : "Lost in the quiet.";
+        dialogText.textContent = won
+          ? "Every echo is home. A warm light returns to the Quiet Wilds — this place is alive again."
+          : `You recovered ${echoes.filter(echo => echo.found).length} of ${TOTAL_ECHOES} echoes. Take a breath, then try another route through the wilds.`;
+        startButton.textContent = won ? "Explore again" : "Try again";
+        updateHud();
+      }
+
+      function showMessage(text) {
+        transientMessage = text;
+        messageTimer = 1.8;
+      }
+
+      function scan() {
+        if (state !== "playing" || cooldown > 0) return;
+        scanTimer = SCAN_DURATION;
+        cooldown = SCAN_COOLDOWN;
+        pulseRadius = 18;
+        let revealed = 0;
+        for (const echo of echoes) {
+          if (!echo.found && Math.hypot(echo.x - player.x, echo.y - player.y) <= SCAN_RADIUS) {
+            if (!echo.revealed) revealed++;
+            echo.revealed = true;
+          }
+        }
+        showMessage(revealed ? `Echo located · ${revealed} new ${revealed === 1 ? "signal" : "signals"}` : "Pulse sent · listen for a reply");
+        updateHud();
+      }
+
+      function collides(x, y, radius) {
+        if (x < radius || y < radius || x > WORLD.width - radius || y > WORLD.height - radius) return true;
+        for (const [rx, ry, rw, rh] of rocks) {
+          const nearestX = Math.max(rx - rw / 2, Math.min(x, rx + rw / 2));
+          const nearestY = Math.max(ry - rh / 2, Math.min(y, ry + rh / 2));
+          if ((x - nearestX) ** 2 + (y - nearestY) ** 2 < radius ** 2) return true;
+        }
+        return false;
+      }
+
+      function update(dt) {
+        if (state !== "playing") return;
+        elapsed += dt;
+        cooldown = Math.max(0, cooldown - dt);
+        scanTimer = Math.max(0, scanTimer - dt);
+        messageTimer = Math.max(0, messageTimer - dt);
+        pulseRadius = scanTimer > 0 ? 18 + (1 - scanTimer / SCAN_DURATION) * SCAN_RADIUS : 0;
+        player.invulnerable = Math.max(0, player.invulnerable - dt);
+
+        let dx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+        let dy = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
+        const magnitude = Math.hypot(dx, dy);
+        if (magnitude) {
+          dx /= magnitude; dy /= magnitude;
+          player.facing = Math.atan2(dy, dx);
+          const speed = player.speed * (keys.has("shift") ? 1.5 : 1);
+          const nx = player.x + dx * speed * dt;
+          const ny = player.y + dy * speed * dt;
+          if (!collides(nx, player.y, player.radius)) player.x = nx;
+          if (!collides(player.x, ny, player.radius)) player.y = ny;
+        }
+
+        for (const sentinel of sentinels) {
+          sentinel.phase += dt * .72;
+          const distance = Math.hypot(player.x - sentinel.x, player.y - sentinel.y);
+          if (distance < 220) {
+            const chase = Math.min(1, (220 - distance) / 140);
+            const sx = (player.x - sentinel.x) / (distance || 1);
+            const sy = (player.y - sentinel.y) / (distance || 1);
+            sentinel.x += sx * sentinel.speed * (1 + chase * 2.3) * dt;
+            sentinel.y += sy * sentinel.speed * (1 + chase * 2.3) * dt;
+          } else {
+            sentinel.x = sentinel.anchorX + Math.cos(sentinel.phase) * 55;
+            sentinel.y = sentinel.anchorY + Math.sin(sentinel.phase * .85) * 42;
+          }
+          if (distance < player.radius + 16 && player.invulnerable <= 0) {
+            player.health--;
+            player.invulnerable = 1.45;
+            const push = 35 / (distance || 1);
+            player.x += (player.x - sentinel.x) * push;
+            player.y += (player.y - sentinel.y) * push;
+            showMessage("Sentinel contact · keep moving");
+            updateHud();
+            if (player.health <= 0) { finishGame(false); return; }
+          }
+        }
+
+        for (const echo of echoes) {
+          if (!echo.found && echo.revealed && Math.hypot(echo.x - player.x, echo.y - player.y) < 27) {
+            echo.found = true;
+            showMessage("Echo recovered · signal stabilized");
+            updateHud();
+            if (echoes.every(item => item.found)) { finishGame(true); return; }
+          }
+        }
+
+        const target = echoes.find(echo => !echo.found);
+        if (target) {
+          const targetAngle = Math.atan2(target.y - player.y, target.x - player.x);
+          camera.x = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
+          camera.y = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
+          drawCompass(targetAngle, target.radio ? "SIGNAL" : "ECHO");
+        }
+        scanButton.disabled = cooldown > 0;
+        scanButton.textContent = cooldown > 0 ? `◎  Recharge ${cooldown.toFixed(1)}s` : "◎  Scan pulse";
+      }
+
+      function drawCompass(angle, label) {
+        currentCompassAngle = angle;
+        currentCompassLabel = label;
+      }
+      let currentCompassAngle = 0;
+      let currentCompassLabel = "SIGNAL";
+
+      function worldToScreen(x, y) { return { x: x - camera.x, y: y - camera.y }; }
+
+      function drawGround() {
+        const gradient = ctx.createLinearGradient(0, 0, viewportWidth, viewportHeight);
+        gradient.addColorStop(0, "#304333");
+        gradient.addColorStop(.5, "#273a2b");
+        gradient.addColorStop(1, "#354633");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, viewportWidth, viewportHeight);
+        for (let i = 0; i < 22; i++) {
+          const x = ((i * 317 + 91) % WORLD.width) - camera.x;
+          const y = ((i * 541 + 180) % WORLD.height) - camera.y;
+          const radius = 65 + (i % 4) * 22;
+          if (x < -radius || x > viewportWidth + radius || y < -radius || y > viewportHeight + radius) continue;
+          const patch = ctx.createRadialGradient(x, y, 2, x, y, radius);
+          patch.addColorStop(0, i % 2 ? "rgba(148, 166, 100, .1)" : "rgba(111, 143, 92, .1)");
+          patch.addColorStop(1, "rgba(111, 143, 92, 0)");
+          ctx.fillStyle = patch;
+          ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+        }
+        for (const detail of groundDetails) {
+          const p = worldToScreen(detail.x, detail.y);
+          if (p.x < -5 || p.x > viewportWidth + 5 || p.y < -5 || p.y > viewportHeight + 5) continue;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(detail.type * Math.PI);
+          if (detail.type < .18) {
+            ctx.fillStyle = "rgba(237, 199, 128, .56)";
+            ctx.beginPath(); ctx.arc(-2, 0, detail.size * .52, 0, Math.PI * 2); ctx.arc(2, 0, detail.size * .52, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(239, 226, 176, .5)";
+            ctx.fillRect(-.5, 1, 1, detail.size * .7);
+          } else {
+            ctx.strokeStyle = detail.type < .58 ? "rgba(143, 173, 104, .42)" : "rgba(188, 177, 118, .32)";
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(-detail.size, 0); ctx.quadraticCurveTo(0, -detail.size, detail.size, 0); ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawTrail() {
+        for (const path of trailPaths) {
+          const p = path.map(([x, y]) => worldToScreen(x, y));
+          ctx.beginPath();
+          ctx.moveTo(p[0].x, p[0].y);
+          for (let i = 1; i < p.length - 1; i++) {
+            const midX = (p[i].x + p[i + 1].x) / 2;
+            const midY = (p[i].y + p[i + 1].y) / 2;
+            ctx.quadraticCurveTo(p[i].x, p[i].y, midX, midY);
+          }
+          ctx.lineTo(p[p.length - 1].x, p[p.length - 1].y);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(16, 25, 19, .2)";
+          ctx.lineWidth = 62;
+          ctx.stroke();
+          ctx.strokeStyle = "#766a47";
+          ctx.lineWidth = 53;
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(174, 151, 99, .27)";
+          ctx.lineWidth = 44;
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(222, 201, 145, .22)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([2, 14]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      function drawRocks() {
+        for (const [x, y, w, h] of rocks.slice().sort((a, b) => a[1] - b[1])) {
+          const p = worldToScreen(x, y);
+          if (p.x < -w || p.x > viewportWidth + w || p.y < -h || p.y > viewportHeight + h) continue;
+          ctx.fillStyle = "rgba(0,0,0,.27)";
+          ctx.beginPath(); ctx.ellipse(p.x + 4, p.y + h * .33, w * .55, h * .43, -.08, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#4b5a45";
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, w * .51, h * .53, -.08, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#687657";
+          ctx.beginPath(); ctx.ellipse(p.x - w * .08, p.y - h * .14, w * .37, h * .3, -.12, Math.PI, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(203, 213, 155, .46)";
+          ctx.beginPath(); ctx.ellipse(p.x - w * .22, p.y - h * .2, w * .12, h * .07, -.15, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(31, 48, 34, .58)";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(p.x + w * .1, p.y - h * .08); ctx.lineTo(p.x + w * .22, p.y + h * .13); ctx.stroke();
+          ctx.fillStyle = "rgba(157, 176, 111, .55)";
+          ctx.beginPath(); ctx.ellipse(p.x - w * .18, p.y - h * .25, w * .12, h * .04, -.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawTrees() {
+        for (const tree of trees.slice().sort((a, b) => a.y - b.y)) {
+          const p = worldToScreen(tree.x, tree.y);
+          if (p.x < -65 || p.x > viewportWidth + 65 || p.y < -76 || p.y > viewportHeight + 76) continue;
+          const colors = ["#304b35", "#3b5739", "#2d4633", "#49613b"];
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(tree.lean);
+          ctx.fillStyle = "rgba(7, 16, 11, .26)";
+          ctx.beginPath(); ctx.ellipse(6, tree.r * .72, tree.r * 1.05, tree.r * .36, -.1, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#554c35";
+          ctx.fillRect(-4, -tree.r * .04, 8, tree.r * 1.08);
+          ctx.fillStyle = "#847248";
+          ctx.fillRect(-2, tree.r * .18, 2, tree.r * .65);
+          ctx.fillStyle = colors[tree.shade];
+          ctx.beginPath();
+          ctx.arc(-tree.r * .38, -tree.r * .23, tree.r * .64, 0, Math.PI * 2);
+          ctx.arc(tree.r * .35, -tree.r * .25, tree.r * .7, 0, Math.PI * 2);
+          ctx.arc(0, -tree.r * .58, tree.r * .72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(101, 139, 72, .66)";
+          ctx.beginPath();
+          ctx.arc(-tree.r * .36, -tree.r * .42, tree.r * .37, 0, Math.PI * 2);
+          ctx.arc(tree.r * .34, -tree.r * .46, tree.r * .31, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(195, 205, 124, .34)";
+          ctx.beginPath(); ctx.arc(-tree.r * .42, -tree.r * .55, tree.r * .12, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawEchoes() {
+        for (const echo of echoes) {
+          if (echo.found || !echo.revealed) continue;
+          const p = worldToScreen(echo.x, echo.y);
+          if (p.x < -40 || p.x > viewportWidth + 40 || p.y < -40 || p.y > viewportHeight + 40) continue;
+          const bob = Math.sin(elapsed * 3 + echo.x) * 4;
+          if (echo.radio) {
+            drawRadioSignal(p.x, p.y + bob);
+            continue;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y + bob);
+          ctx.rotate(Math.PI / 4);
+          ctx.shadowColor = "#b8ffcf";
+          ctx.shadowBlur = 20;
+          ctx.fillStyle = "rgba(172, 255, 202, .2)";
+          ctx.fillRect(-14, -14, 28, 28);
+          ctx.fillStyle = "#c6ffd2";
+          ctx.fillRect(-7, -7, 14, 14);
+          ctx.restore();
+          ctx.fillStyle = "rgba(214, 255, 225, .68)";
+          ctx.font = "9px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("ECHO", p.x, p.y + 26 + bob);
+        }
+      }
+
+      function drawRadioSignal(x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        const beam = ctx.createRadialGradient(0, 0, 4, 0, 0, 49);
+        beam.addColorStop(0, "rgba(183, 255, 202, .2)");
+        beam.addColorStop(1, "rgba(183, 255, 202, 0)");
+        ctx.fillStyle = beam;
+        ctx.beginPath(); ctx.arc(0, 0, 49, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowColor = "#b8ffcf";
+        ctx.shadowBlur = 20;
+        ctx.strokeStyle = "#c5f3c1";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(0, -27); ctx.lineTo(-8, -38); ctx.moveTo(0, -27); ctx.lineTo(8, -38); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -27, 8, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+        ctx.fillStyle = "#9c7951";
+        ctx.fillRect(-12, 4, 24, 17);
+        ctx.fillStyle = "#d1b275";
+        ctx.fillRect(-10, 5, 20, 3);
+        ctx.fillStyle = "#4b6147";
+        ctx.fillRect(-8, 11, 16, 7);
+        ctx.fillStyle = "#c7f7b5";
+        ctx.beginPath(); ctx.arc(-4, 14, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#7b5940";
+        ctx.fillRect(-15, 20, 30, 3);
+        ctx.strokeStyle = "rgba(189, 255, 206, .68)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, -27, 14, -.86, .86); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -27, 20, -.78, .78); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = "rgba(226, 255, 222, .88)";
+        ctx.font = "9px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("RADIO SIGNAL", x, y + 36);
+      }
+
+      function drawSentinels() {
+        for (const sentinel of sentinels) {
+          const p = worldToScreen(sentinel.x, sentinel.y);
+          if (p.x < -40 || p.x > viewportWidth + 40 || p.y < -40 || p.y > viewportHeight + 40) continue;
+          const hover = Math.sin(elapsed * 3 + sentinel.phase) * 3;
+          ctx.save();
+          ctx.translate(p.x, p.y + hover);
+          ctx.shadowColor = "rgba(255, 133, 105, .6)";
+          ctx.shadowBlur = 17;
+          ctx.fillStyle = "rgba(167, 80, 63, .22)";
+          ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#9c6553";
+          ctx.beginPath();
+          ctx.moveTo(0, -13); ctx.lineTo(13, 0); ctx.lineTo(0, 13); ctx.lineTo(-13, 0); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#ffc19b";
+          ctx.fillRect(-4, -2, 8, 3);
+          ctx.restore();
+        }
+      }
+
+      function drawPlayer() {
+        const p = worldToScreen(player.x, player.y);
+        if (player.invulnerable > 0 && Math.floor(elapsed * 12) % 2 === 0) return;
+        ctx.fillStyle = "rgba(0,0,0,.28)";
+        ctx.beginPath(); ctx.ellipse(p.x, p.y + 14, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(player.facing);
+        ctx.shadowColor = "rgba(169, 255, 193, .7)";
+        ctx.shadowBlur = 17;
+        ctx.fillStyle = "#b5f3b2";
+        ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#264438";
+        ctx.beginPath(); ctx.arc(2, 0, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#e3ffd1";
+        ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(6, -4); ctx.lineTo(6, 4); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawPulse() {
+        if (scanTimer <= 0) return;
+        const p = worldToScreen(player.x, player.y);
+        ctx.strokeStyle = `rgba(169, 255, 201, ${Math.max(.06, scanTimer / SCAN_DURATION * .55)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, pulseRadius, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "rgba(158, 255, 191, .035)";
+        ctx.beginPath(); ctx.arc(p.x, p.y, pulseRadius, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function drawCompass() {
+        const cx = viewportWidth - 37;
+        const cy = 40;
+        ctx.fillStyle = "rgba(9, 22, 18, .72)";
+        ctx.beginPath(); ctx.arc(cx, cy, 23, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(197, 231, 194, .18)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.stroke();
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(currentCompassAngle);
+        ctx.fillStyle = "#cbf59a";
+        ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = "rgba(223, 239, 211, .65)";
+        ctx.font = "8px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(currentCompassLabel, cx, cy + 36);
+      }
+
+      function drawMessage() {
+        if (!messageTimer || !transientMessage) return;
+        const opacity = Math.min(1, messageTimer * 2);
+        ctx.globalAlpha = opacity;
+        ctx.font = "12px Segoe UI, sans-serif";
+        const width = ctx.measureText(transientMessage).width + 30;
+        const x = (viewportWidth - width) / 2;
+        const y = viewportHeight - 33;
+        ctx.fillStyle = "rgba(8, 21, 17, .85)";
+        ctx.beginPath(); ctx.roundRect(x, y - 16, width, 31, 8); ctx.fill();
+        ctx.fillStyle = "#d8f6d6";
+        ctx.textAlign = "center";
+        ctx.fillText(transientMessage, viewportWidth / 2, y + 4);
+        ctx.globalAlpha = 1;
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, viewportWidth, viewportHeight);
+        drawGround();
+        drawTrail();
+        drawRocks();
+        drawTrees();
+        drawEchoes();
+        drawSentinels();
+        drawPulse();
+        drawPlayer();
+        drawCompass();
+        drawMessage();
+        const vignette = ctx.createRadialGradient(viewportWidth / 2, viewportHeight / 2, viewportHeight * .2, viewportWidth / 2, viewportHeight / 2, viewportWidth * .72);
+        vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vignette.addColorStop(1, "rgba(4, 12, 9, .34)");
+        ctx.fillStyle = vignette;
+        ctx.fillRect(0, 0, viewportWidth, viewportHeight);
+      }
+
+      function frame(now) {
+        const dt = Math.min((now - lastTime) / 1000 || 0, .05);
+        lastTime = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      startButton.addEventListener("click", startGame);
+      scanButton.addEventListener("click", scan);
+      window.addEventListener("keydown", event => {
+        const key = event.key.toLowerCase();
+        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+        if (key === " " && !event.repeat) scan();
+        if (key === "enter" && state !== "playing") startGame();
+        keys.add(key);
+      });
+      window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
+      window.addEventListener("blur", () => keys.clear());
+
+      updateHud();
+    })();
+  </script>
+</body>
+</html>
