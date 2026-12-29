@@ -75,10 +75,15 @@
       border-bottom: 1px solid var(--line);
       background: linear-gradient(90deg, rgba(14, 30, 25, .98), rgba(17, 35, 29, .92));
     }
-    .hud-group { gap: 28px; }
+    .hud-group { gap: 21px; }
     .hud-block { min-width: 93px; }
     .section-label { display: block; margin-bottom: 4px; font-size: 9px; }
     .value { font-size: 13px; font-weight: 650; letter-spacing: .04em; }
+    .hud-metric { color: #d6e8d0; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 700; }
+    .health-track, .battery-track { width: 58px; height: 4px; margin-top: 5px; overflow: hidden; border-radius: 6px; background: rgba(215, 237, 215, .12); }
+    .health-fill, .battery-fill { width: 100%; height: 100%; border-radius: inherit; transition: width .2s ease, background .2s ease; }
+    .health-fill { background: linear-gradient(90deg, #ed776a, #ffae83); }
+    .battery-fill { background: linear-gradient(90deg, #74d6d1, #b5f2c0); }
     .signal-readout { display: flex; align-items: baseline; gap: 7px; }
     .signal-level { font-size: 12px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
     .signal-level.weak { color: #e3b46e; }
@@ -131,17 +136,23 @@
     canvas { display: block; width: 100%; height: 100%; }
     .overlay {
       position: absolute;
+      z-index: 5;
       inset: 0;
       display: grid;
       place-items: center;
       padding: 22px;
+      overflow-y: auto;
       background: rgba(5, 14, 12, .5);
       backdrop-filter: blur(5px);
       transition: opacity .25s ease, visibility .25s ease;
     }
+    .transition-flash { position: absolute; z-index: 4; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(110deg, transparent 10%, rgba(176, 255, 213, .22) 50%, transparent 90%); transform: translateX(-120%); }
+    .transition-flash.active { animation: level-sweep .82s ease-out both; }
+    @keyframes level-sweep { 0% { opacity: 0; transform: translateX(-120%); } 25% { opacity: .8; } 100% { opacity: 0; transform: translateX(120%); } }
+    @media (prefers-reduced-motion: reduce) { .transition-flash.active { animation-duration: .2s; } }
     .overlay.hidden { visibility: hidden; opacity: 0; pointer-events: none; }
     .dialog {
-      width: min(440px, 100%);
+      width: min(500px, 100%);
       padding: 34px clamp(23px, 5vw, 44px);
       border: 1px solid rgba(174, 231, 183, .2);
       border-radius: 16px;
@@ -163,7 +174,7 @@
     }
     .dialog .eyebrow { margin: 0 0 7px; color: var(--mint); }
     .dialog h2 { margin: 0 0 10px; font-size: clamp(24px, 5vw, 32px); line-height: 1.15; letter-spacing: -.025em; }
-    .dialog p { margin: 0 auto 22px; max-width: 340px; color: #a8b9a9; font-size: 13px; }
+    .dialog p { margin: 0 auto 22px; max-width: 390px; color: #a8b9a9; font-size: 13px; }
     .primary-button {
       min-width: 164px;
       padding: 11px 20px;
@@ -180,6 +191,38 @@
     }
     .primary-button:hover { transform: translateY(-2px); background: #c1ffd0; box-shadow: 0 8px 26px rgba(167, 244, 189, .2); }
     .primary-button:focus-visible, .scan-button:focus-visible, .sound-button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+    .dialog-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+    .secondary-button {
+      min-width: 130px;
+      padding: 10px 16px;
+      border: 1px solid rgba(167, 244, 189, .2);
+      border-radius: 8px;
+      background: rgba(167, 244, 189, .06);
+      color: #c6dbca;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .secondary-button:hover { border-color: rgba(167, 244, 189, .4); background: rgba(167, 244, 189, .11); }
+    .secondary-button:focus-visible, .level-card:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+    .level-select { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 20px 0 15px; }
+    .level-card {
+      min-height: 132px;
+      padding: 14px 12px;
+      border: 1px solid rgba(167, 244, 189, .16);
+      border-radius: 10px;
+      background: linear-gradient(145deg, rgba(33, 61, 49, .56), rgba(11, 25, 21, .85));
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      transition: transform .18s, border-color .18s, background .18s;
+    }
+    .level-card:hover:not(:disabled) { transform: translateY(-3px); border-color: rgba(167, 244, 189, .48); background: linear-gradient(145deg, rgba(44, 80, 60, .7), rgba(11, 25, 21, .93)); }
+    .level-card:disabled { opacity: .43; cursor: not-allowed; filter: saturate(.5); }
+    .level-number { display: block; margin-bottom: 12px; color: var(--mint); font-size: 9px; font-weight: 750; letter-spacing: .15em; }
+    .level-name { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; line-height: 1.25; }
+    .level-detail { display: block; color: #99ad9f; font-size: 10px; line-height: 1.4; }
 
     .game-footer {
       min-height: 61px;
@@ -225,6 +268,19 @@
       white-space: nowrap;
     }
     .sound-button[aria-pressed="false"] { color: #7d8f81; }
+    .pause-button {
+      padding: 8px 10px;
+      border: 1px solid rgba(167, 244, 189, .14);
+      border-radius: 7px;
+      background: rgba(232, 247, 224, .035);
+      color: #b7c9b8;
+      font: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pause-button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+    .pause-button:disabled { opacity: .45; cursor: default; }
     .scan-button:disabled { opacity: .48; cursor: default; }
     .bottom-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; color: #728579; font-size: 10px; letter-spacing: .04em; }
     .bottom-note strong { color: #9eb4a2; font-weight: 600; }
@@ -234,14 +290,18 @@
       .masthead { margin-bottom: 13px; }
       .chapter { display: none; }
       .hud { min-height: 67px; padding: 12px; }
-      .hud-group { gap: 13px; }
+      .hud { flex-wrap: wrap; }
+      .hud-group { flex: 1 1 100%; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
       .hud-block { min-width: 0; }
       .hud-side .status-tag { padding: 6px 8px; }
       .viewport { height: min(65vh, 590px); min-height: 360px; }
-      .game-footer { align-items: flex-start; padding: 11px 12px; }
+      .game-footer { align-items: flex-start; padding: 11px 12px; flex-wrap: wrap; }
       .controls { flex-wrap: wrap; gap: 8px 11px; }
       .control { gap: 5px; }
       .bottom-note { font-size: 9px; }
+      .level-select { gap: 6px; }
+      .level-card { min-height: 116px; padding: 11px 8px; }
+      .level-name { font-size: 11px; }
     }
     @media (max-width: 410px) {
       .status-tag { display: none !important; }
@@ -249,7 +309,20 @@
       .sound-label { display: none; }
       .game-footer { gap: 7px; }
       .viewport { min-height: 340px; }
+      .hud-group { gap: 7px 10px; }
+      .hud-block .section-label { font-size: 8px; letter-spacing: .11em; }
+      .level-select { grid-template-columns: 1fr; max-height: 45vh; overflow-y: auto; }
+      .level-card { min-height: 84px; }
+      .level-number { margin-bottom: 5px; }
     }
+    .touch-controls { display: none; position: absolute; z-index: 3; left: 14px; bottom: 14px; width: 132px; height: 132px; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 4px; touch-action: none; user-select: none; }
+    .touch-key { display: grid; place-items: center; border: 1px solid rgba(199, 236, 206, .25); border-radius: 9px; background: rgba(9, 24, 19, .72); color: #d8f5d8; font-size: 19px; font-weight: 700; }
+    .touch-key:active, .touch-key.pressed { border-color: var(--mint); background: rgba(167, 244, 189, .25); }
+    .touch-key[data-key="w"] { grid-area: 1 / 2; }
+    .touch-key[data-key="a"] { grid-area: 2 / 1; }
+    .touch-key[data-key="s"] { grid-area: 2 / 2; }
+    .touch-key[data-key="d"] { grid-area: 2 / 3; }
+    @media (pointer: coarse), (max-width: 650px) { .touch-controls { display: grid; } }
   </style>
 </head>
 <body>
@@ -275,6 +348,7 @@
           <div class="hud-block">
             <span class="section-label">Vitality</span>
             <div class="value hearts" id="health" aria-label="3 hearts">♥ ♥ ♥</div>
+            <div class="health-track" aria-hidden="true"><div class="health-fill" id="healthFill"></div></div>
           </div>
           <div class="hud-block">
             <span class="section-label">Region</span>
@@ -288,6 +362,19 @@
             </div>
             <div class="signal-bars" id="signalBars" aria-hidden="true"><i class="lit"></i><i class="lit"></i><i></i></div>
           </div>
+          <div class="hud-block">
+            <span class="section-label">Score</span>
+            <div class="hud-metric" id="scoreValue">000000</div>
+          </div>
+          <div class="hud-block">
+            <span class="section-label">Time</span>
+            <div class="hud-metric" id="timerValue">00:00</div>
+          </div>
+          <div class="hud-block">
+            <span class="section-label">Battery</span>
+            <div class="hud-metric" id="batteryValue">100%</div>
+            <div class="battery-track" aria-hidden="true"><div class="battery-fill" id="batteryFill"></div></div>
+          </div>
         </div>
         <div class="hud-side">
           <div class="status-tag"><span class="status-dot"></span><span id="statusText">Awaiting signal</span></div>
@@ -296,13 +383,41 @@
 
       <div class="viewport" id="viewport">
         <canvas id="game" aria-label="Top-down adventure game. Use arrow keys or WASD to move, and space to scan for echoes."></canvas>
+        <div class="touch-controls" id="touchControls" aria-label="Touch movement controls">
+          <button class="touch-key" type="button" data-key="w" aria-label="Move up">↑</button>
+          <button class="touch-key" type="button" data-key="a" aria-label="Move left">←</button>
+          <button class="touch-key" type="button" data-key="s" aria-label="Move down">↓</button>
+          <button class="touch-key" type="button" data-key="d" aria-label="Move right">→</button>
+        </div>
+        <div class="transition-flash" id="transitionFlash" aria-hidden="true"></div>
         <div class="overlay" id="overlay">
           <div class="dialog">
             <div class="dialog-icon" id="dialogIcon" aria-hidden="true">⌁</div>
             <p class="eyebrow" id="dialogEyebrow">A quiet world is listening</p>
             <h2 id="dialogTitle">Find the lost echoes.</h2>
             <p id="dialogText">The old relay has gone silent. Sweep the wilds for five signal echoes, avoid the roaming sentinels, and bring the beacon back to life.</p>
-            <button class="primary-button" id="startButton" type="button">Begin expedition</button>
+            <div class="dialog-actions" id="menuActions">
+              <button class="primary-button" id="startButton" type="button">Begin expedition</button>
+              <button class="secondary-button" id="selectButton" type="button">Level select</button>
+            </div>
+            <div class="level-select" id="levelSelect" style="display:none">
+              <button class="level-card" type="button" data-level="1">
+                <span class="level-number">LEVEL 01 · AVAILABLE</span>
+                <span class="level-name">Signal Shore</span>
+                <span class="level-detail">Learn to track echoes by the water.</span>
+              </button>
+              <button class="level-card" type="button" data-level="2">
+                <span class="level-number">LEVEL 02 · AVAILABLE</span>
+                <span class="level-name">The Quiet Wilds</span>
+                <span class="level-detail">Recover five echoes beneath the canopy.</span>
+              </button>
+              <button class="level-card" id="level3Card" type="button" data-level="3">
+                <span class="level-number" id="level3CardState">LEVEL 03 · LOCKED</span>
+                <span class="level-name">Underground Laboratory</span>
+                <span class="level-detail" id="level3CardDetail">Complete Level 2 to unlock.</span>
+              </button>
+            </div>
+            <button class="secondary-button" id="backButton" type="button" style="display:none">Back to menu</button>
           </div>
         </div>
       </div>
@@ -314,7 +429,8 @@
           <span class="control"><kbd>SHIFT</kbd> Sprint</span>
           <span class="control" id="labControl" style="display:none"><kbd>E</kbd> Interact / <kbd>ENTER</kbd> Lock</span>
         </div>
-        <button class="sound-button" id="soundButton" type="button" aria-label="Mute radar sound effects" aria-pressed="true">♫ <span class="sound-label" id="soundLabel">Sound on</span></button>
+        <button class="sound-button" id="soundButton" type="button" aria-label="Mute game music and sound effects" aria-pressed="true">♫ <span class="sound-label" id="soundLabel">Sound on</span></button>
+        <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game">Ⅱ <span class="pause-label">Pause</span></button>
         <button class="scan-button" id="scanButton" type="button" disabled>◎ &nbsp;Scan pulse</button>
       </footer>
     </section>
@@ -371,6 +487,11 @@
         { x: 1835, y: 480, found: false, revealed: false },
         { x: 605, y: 1260, found: false, revealed: false },
         { x: 1710, y: 1255, found: false, revealed: false }
+      ];
+      const shorelineEchoes = [
+        { x: 1240, y: 540, found: false, revealed: false, radio: true },
+        { x: 1770, y: 790, found: false, revealed: false },
+        { x: 820, y: 1190, found: false, revealed: false }
       ];
       const lab = {
         world: { width: 1700, height: 1100 },
@@ -449,25 +570,35 @@
         return false;
       }
 
+      function nearShoreWater(x, y, margin) {
+        const waterX = (x - 1510) / (235 + margin);
+        const waterY = (y - 720) / (150 + margin);
+        return waterX * waterX + waterY * waterY < 1;
+      }
+
       for (let i = 0; i < 420; i++) {
         const x = 70 + random() * (WORLD.width - 140);
         const y = 70 + random() * (WORLD.height - 140);
-        if (Math.hypot(x - 1100, y - 800) > 130 && !nearTrail(x, y, 65)) {
+        if (Math.hypot(x - 1100, y - 800) > 130 && !nearTrail(x, y, 65) && !nearShoreWater(x, y, 38)) {
           trees.push({ x, y, r: 18 + random() * 17, shade: Math.floor(random() * 4), lean: (random() - .5) * .22 });
         }
       }
       for (let i = 0; i < 290; i++) {
         const x = 40 + random() * (WORLD.width - 80);
         const y = 40 + random() * (WORLD.height - 80);
-        if (!nearTrail(x, y, 48)) groundDetails.push({ x, y, size: 2 + random() * 4, type: random() });
+        if (!nearTrail(x, y, 48) && !nearShoreWater(x, y, 0)) groundDetails.push({ x, y, size: 2 + random() * 4, type: random() });
       }
       const sortedTrees = trees.slice().sort((a, b) => a.y - b.y);
       const sortedRocks = rocks.slice().sort((a, b) => a[1] - b[1]);
       const footsteps = [];
+      const particles = [];
 
       let state = "ready";
       let lastTime = 0;
       let elapsed = 0;
+      let score = 0;
+      let battery = 100;
+      let hudRefreshTimer = 0;
       let scanTimer = 0;
       let cooldown = 0;
       let pulseRadius = 0;
@@ -477,10 +608,49 @@
       let viewportHeight = 0;
       let signalState = "";
       let displayedSignalDistance = -1;
+      let displayedPipState = "";
       let audioContext = null;
       let soundEnabled = true;
       let level3Unlocked = localStorage.getItem("signalHunter.level3Unlocked") === "true";
-      let currentLevel = level3Unlocked ? 3 : 2;
+      let currentLevel = 1;
+      let selectedLevel = 1;
+      let menuView = "main";
+      let musicVoices = [];
+      let musicTimer = 0;
+      let musicStep = 0;
+
+      const scoreValue = document.getElementById("scoreValue");
+      const timerValue = document.getElementById("timerValue");
+      const batteryValue = document.getElementById("batteryValue");
+      const batteryFill = document.getElementById("batteryFill");
+      const healthFill = document.getElementById("healthFill");
+      const selectButton = document.getElementById("selectButton");
+      const backButton = document.getElementById("backButton");
+      const menuActions = document.getElementById("menuActions");
+      const levelSelect = document.getElementById("levelSelect");
+      const level3Card = document.getElementById("level3Card");
+      const level3CardState = document.getElementById("level3CardState");
+      const level3CardDetail = document.getElementById("level3CardDetail");
+      const pauseButton = document.getElementById("pauseButton");
+      const transitionFlash = document.getElementById("transitionFlash");
+
+      function activeEchoes() {
+        return currentLevel === 1 ? shorelineEchoes : echoes;
+      }
+
+      function activeTransmitter() {
+        return currentLevel === 3 ? lab.transmitter : activeEchoes().find(echo => echo.radio);
+      }
+
+      function formatTime(seconds) {
+        const total = Math.floor(seconds);
+        return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+      }
+
+      function addScore(points) {
+        score += points;
+        scoreValue.textContent = String(score).padStart(6, "0");
+      }
 
       function resize() {
         const rect = viewport.getBoundingClientRect();
@@ -495,33 +665,61 @@
       resize();
 
       function updateHud() {
-        const objectives = currentLevel === 3 ? lab.keys : echoes;
-        const found = currentLevel === 3 ? lab.keys.filter(key => key.found).length : echoes.filter(echo => echo.found).length;
+        const objectives = currentLevel === 3 ? lab.keys : activeEchoes();
+        const found = objectives.filter(item => item.found).length;
         const total = objectives.length;
-        signalCount.replaceChildren();
-        for (let i = 0; i < total; i++) {
-          const pip = document.createElement("span");
-          pip.className = `pip${i < found ? " found" : ""}`;
-          pip.setAttribute("aria-hidden", "true");
-          signalCount.append(pip);
+        const pipState = `${currentLevel}:${found}:${total}`;
+        if (pipState !== displayedPipState) {
+          displayedPipState = pipState;
+          signalCount.replaceChildren();
+          for (let i = 0; i < total; i++) {
+            const pip = document.createElement("span");
+            pip.className = `pip${i < found ? " found" : ""}`;
+            pip.setAttribute("aria-hidden", "true");
+            signalCount.append(pip);
+          }
         }
         objectiveLabel.textContent = currentLevel === 3 ? "Access keys" : "Echoes found";
         signalCount.setAttribute("aria-label", currentLevel === 3 ? `${found} of ${total} access keys found` : `${found} of ${total} echoes found`);
         healthLabel.textContent = `${"♥ ".repeat(player.health).trim()}${player.health < 1 ? "—" : ""}`;
         healthLabel.setAttribute("aria-label", `${player.health} ${player.health === 1 ? "heart" : "hearts"}`);
-        scanButton.disabled = state !== "playing" || cooldown > 0;
-        regionName.textContent = currentLevel === 3 ? "Sublevel 03" : "Mosslight";
-        levelChapter.textContent = currentLevel === 3 ? "LEVEL 3  /  SECRET UNDERGROUND LABORATORY" : "LEVEL 2  /  THE QUIET WILDS";
+        const maxHealth = currentLevel === 3 ? 5 : 3;
+        healthFill.style.width = `${Math.max(0, player.health / maxHealth * 100)}%`;
+        healthFill.style.background = player.health <= 1
+          ? "linear-gradient(90deg, #ed554f, #ff8975)"
+          : "linear-gradient(90deg, #ed776a, #ffae83)";
+        scoreValue.textContent = String(score).padStart(6, "0");
+        timerValue.textContent = formatTime(elapsed);
+        batteryValue.textContent = `${Math.round(battery)}%`;
+        batteryFill.style.width = `${battery}%`;
+        batteryFill.style.background = battery < 25
+          ? "linear-gradient(90deg, #ed776a, #ffae83)"
+          : "linear-gradient(90deg, #74d6d1, #b5f2c0)";
+        scanButton.disabled = state !== "playing" || cooldown > 0 || battery < 18;
+        pauseButton.disabled = state !== "playing" && state !== "paused";
+        pauseButton.setAttribute("aria-label", state === "paused" ? "Resume game" : "Pause game");
+        pauseButton.querySelector(".pause-label").textContent = state === "paused" ? "Resume" : "Pause";
+        pauseButton.firstChild.textContent = state === "paused" ? "▶ " : "Ⅱ ";
+        regionName.textContent = currentLevel === 3 ? "Sublevel 03" : currentLevel === 2 ? "Mosslight" : "Tideglass Shore";
+        levelChapter.textContent = currentLevel === 3
+          ? "LEVEL 3  /  SECRET UNDERGROUND LABORATORY"
+          : currentLevel === 2 ? "LEVEL 2  /  THE QUIET WILDS" : "LEVEL 1  /  SIGNAL SHORE";
         labControl.style.display = currentLevel === 3 ? "flex" : "none";
-        fieldNote.textContent = currentLevel === 3 ? "The carrier is buried beneath the oldest relay." : "Keep your ears open. The forest answers in waves.";
-        fieldTip.textContent = currentLevel === 3 ? "E interacts; tune with E and lock with Enter." : "A pulse reveals nearby echoes.";
+        fieldNote.textContent = currentLevel === 3
+          ? "The carrier is buried beneath the oldest relay."
+          : currentLevel === 2 ? "Keep your ears open. The forest answers in waves." : "Follow the tide pools and listen for the first carrier.";
+        fieldTip.textContent = currentLevel === 3
+          ? "E interacts; tune with E and lock with Enter."
+          : "Space or Scan sends a pulse · Shift sprints.";
         if (state === "playing") {
           if (scanTimer > 0) statusText.textContent = "Pulse active";
           else if (currentLevel === 3 && lab.boss.active) statusText.textContent = `Core ${lab.boss.health} / 3`;
           else if (currentLevel === 3) statusText.textContent = `${found} / ${total} keys`;
-          else statusText.textContent = echoes.some(echo => echo.revealed && !echo.found) ? "Echo in range" : "Searching";
+          else statusText.textContent = activeEchoes().some(echo => echo.revealed && !echo.found) ? "Echo in range" : "Searching";
         } else if (state === "ready") {
           statusText.textContent = "Awaiting signal";
+        } else if (state === "paused") {
+          statusText.textContent = "Paused";
         } else {
           statusText.textContent = currentLevel === 3
             ? (state === "won" ? "Lab secured" : "Signal lost")
@@ -534,6 +732,47 @@
         if (!AudioContextConstructor) return;
         if (!audioContext) audioContext = new AudioContextConstructor();
         if (audioContext.state === "suspended") void audioContext.resume();
+      }
+
+      function stopMusic() {
+        if (musicTimer) {
+          window.clearInterval(musicTimer);
+          musicTimer = 0;
+        }
+        const now = audioContext ? audioContext.currentTime : 0;
+        for (const voice of musicVoices) {
+          voice.gain.gain.cancelScheduledValues(now);
+          voice.gain.gain.setTargetAtTime(.0001, now, .08);
+          voice.oscillator.stop(now + .35);
+        }
+        musicVoices = [];
+      }
+
+      function startMusic() {
+        if (!soundEnabled || !audioContext || musicVoices.length) return;
+        const now = audioContext.currentTime;
+        const notes = currentLevel === 3 ? [146.83, 174.61, 220, 196] : currentLevel === 2 ? [130.81, 164.81, 196, 174.61] : [174.61, 220, 261.63, 196];
+        musicStep = 0;
+        for (const noteIndex of [0, 2]) {
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          oscillator.type = "sine";
+          oscillator.frequency.setValueAtTime(notes[noteIndex], now);
+          gain.gain.setValueAtTime(.0001, now);
+          gain.gain.exponentialRampToValueAtTime(.006, now + 2.5);
+          oscillator.connect(gain);
+          gain.connect(audioContext.destination);
+          oscillator.start(now);
+          musicVoices.push({ oscillator, gain });
+        }
+        musicTimer = window.setInterval(() => {
+          if (!audioContext || audioContext.state !== "running") return;
+          musicStep = (musicStep + 1) % notes.length;
+          const time = audioContext.currentTime;
+          musicVoices.forEach((voice, index) => {
+            voice.oscillator.frequency.setTargetAtTime(notes[(musicStep + index * 2) % notes.length], time, 1.5);
+          });
+        }, 5200);
       }
 
       function playTone(frequency, duration, volume, type) {
@@ -553,7 +792,7 @@
       }
 
       function updateSignalHud() {
-        const transmitter = currentLevel === 3 ? lab.transmitter : echoes.find(echo => echo.radio);
+        const transmitter = activeTransmitter();
         const distance = Math.hypot(transmitter.x - player.x, transmitter.y - player.y);
         const nextState = distance <= 260 ? "Strong" : distance <= 680 ? "Medium" : "Weak";
         if (nextState !== signalState) {
@@ -579,30 +818,96 @@
       }
 
       function startGame() {
+        if (state === "paused") {
+          state = "playing";
+          overlay.classList.add("hidden");
+          keys.clear();
+          ensureAudio();
+          startMusic();
+          lastTime = performance.now();
+          updateHud();
+          return;
+        }
         if (state === "playing") return;
-        if (state === "ready" && level3Unlocked) { startLevel3(); return; }
-        if (currentLevel === 2 && state === "won" && level3Unlocked) { startLevel3(); return; }
-        if (currentLevel === 3) { startLevel3(); return; }
-        startLevel2();
+        if (state === "won" && currentLevel === 1) { startLevel(2); return; }
+        if (state === "won" && currentLevel === 2 && level3Unlocked) { startLevel(3); return; }
+        startLevel(state === "ready" ? selectedLevel : currentLevel);
       }
 
-      function startLevel2() {
-        currentLevel = 2;
-        resetGame();
+      function startLevel(level) {
+        if (level === 3 && !level3Unlocked) return;
+        currentLevel = level;
+        selectedLevel = level;
+        if (currentLevel === 3) {
+          resetLab();
+          player.x = 510; player.y = 545; player.health = 5; player.invulnerable = 0;
+          player.vx = 0; player.vy = 0; player.walkTime = 0; player.footstepTimer = 0; player.direction = "right";
+        } else {
+          resetGame();
+        }
+        score = 0;
+        battery = 100;
+        elapsed = 0;
+        updateHud();
         launchLevel();
       }
 
-      function startLevel3() {
-        if (!level3Unlocked) return;
-        currentLevel = 3;
-        resetLab();
-        player.x = 510; player.y = 545; player.health = 5; player.invulnerable = 0;
-        player.vx = 0; player.vy = 0; player.walkTime = 0; player.footstepTimer = 0; player.direction = "right";
-        launchLevel();
+      function showLevelSelect() {
+        menuView = "select";
+        overlay.classList.remove("hidden");
+        dialogIcon.textContent = "⌖";
+        dialogEyebrow.textContent = "EXPEDITION ARCHIVE";
+        dialogTitle.textContent = "Choose your signal.";
+        dialogText.textContent = "Select a field operation. The underground laboratory opens after the Quiet Wilds are complete.";
+        menuActions.style.display = "none";
+        levelSelect.style.display = "grid";
+        backButton.style.display = "inline-block";
+        level3Card.disabled = !level3Unlocked;
+        level3CardState.textContent = level3Unlocked ? "LEVEL 03 · UNLOCKED" : "LEVEL 03 · LOCKED";
+        level3CardDetail.textContent = level3Unlocked ? "Enter the hidden facility below." : "Complete Level 2 to unlock.";
+      }
+
+      function showMainMenu() {
+        menuView = "main";
+        state = "ready";
+        overlay.classList.remove("hidden");
+        dialogIcon.textContent = "⌁";
+        dialogEyebrow.textContent = "SIGNAL HUNTER · FIELD OPERATIONS";
+        dialogTitle.textContent = "A quiet world is listening.";
+        dialogText.textContent = "Trace the carrier through three field operations. Move with WASD or the arrow keys, sprint with Shift, and pulse to reveal nearby signals.";
+        menuActions.style.display = "flex";
+        levelSelect.style.display = "none";
+        backButton.style.display = "none";
+        startButton.textContent = `Begin Level ${selectedLevel}`;
+        selectButton.textContent = "Level select";
+        updateHud();
+      }
+
+      function togglePause() {
+        if (state === "playing") {
+          state = "paused";
+          keys.clear();
+          stopMusic();
+          overlay.classList.remove("hidden");
+          menuView = "main";
+          menuActions.style.display = "flex";
+          levelSelect.style.display = "none";
+          backButton.style.display = "none";
+          dialogIcon.textContent = "Ⅱ";
+          dialogEyebrow.textContent = `LEVEL 0${currentLevel} · EXPEDITION PAUSED`;
+          dialogTitle.textContent = "Take a breath.";
+          dialogText.textContent = "Your position and progress are safe. Resume when you are ready, or open the level archive.";
+          startButton.textContent = "Resume expedition";
+          selectButton.textContent = "Level select";
+          updateHud();
+        } else if (state === "paused") {
+          startGame();
+        }
       }
 
       function launchLevel() {
         ensureAudio();
+        startMusic();
         state = "playing";
         overlay.classList.add("hidden");
         const world = currentLevel === 3 ? lab.world : WORLD;
@@ -611,6 +916,10 @@
         updateSignalHud();
         updateHud();
         lastTime = performance.now();
+        transitionFlash.classList.remove("active");
+        void transitionFlash.offsetWidth;
+        transitionFlash.classList.add("active");
+        window.setTimeout(() => transitionFlash.classList.remove("active"), 850);
       }
 
       function resetGame() {
@@ -618,9 +927,11 @@
         player.vx = 0; player.vy = 0; player.walkTime = 0; player.footstepTimer = 0;
         player.direction = "down";
         footsteps.length = 0;
+        particles.length = 0;
         camera.x = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
         camera.y = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
         echoes.forEach(echo => { echo.found = false; echo.revealed = false; });
+        shorelineEchoes.forEach(echo => { echo.found = false; echo.revealed = false; });
         sentinels.forEach((s, i) => { s.x = s.anchorX; s.y = s.anchorY; s.phase = [.3, 2.6, 4.1][i]; });
         scanTimer = 0; cooldown = 0; pulseRadius = 0; elapsed = 0; transientMessage = "";
         updateHud();
@@ -645,6 +956,7 @@
         lab.boss.shockwave = 0;
         elapsed = 0;
         footsteps.length = 0;
+        particles.length = 0;
         scanTimer = 0; cooldown = 0; pulseRadius = 0; transientMessage = "";
       }
 
@@ -728,6 +1040,8 @@
         for (const accessKey of lab.keys) {
           if (!accessKey.found && Math.hypot(accessKey.x - player.x, accessKey.y - player.y) < 27) {
             accessKey.found = true;
+            addScore(200);
+            spawnParticles(accessKey.x, accessKey.y, accessKey.color, 18);
             showMessage(`${accessKey.name} acquired`);
             playTone(760, .18, .035, "sine");
             updateHud();
@@ -810,8 +1124,13 @@
 
       function finishGame(won) {
         state = won ? "won" : "lost";
+        stopMusic();
         overlay.classList.remove("hidden");
-        scanButton.disabled = true;
+        menuView = "main";
+        menuActions.style.display = "flex";
+        levelSelect.style.display = "none";
+        backButton.style.display = "none";
+        selectButton.textContent = "Level select";
         dialogIcon.textContent = won ? "✦" : "↻";
         if (currentLevel === 2 && won) {
           level3Unlocked = true;
@@ -820,24 +1139,40 @@
           dialogTitle.textContent = "A door below the forest.";
           dialogText.textContent = "All five echoes are restored. An unknown carrier is rising from beneath the Quiet Wilds. The Secret Underground Laboratory is now unlocked.";
           startButton.textContent = "Enter Level 3";
+          addScore(500 + Math.max(0, 300 - Math.floor(elapsed)));
+        } else if (currentLevel === 1 && won) {
+          dialogEyebrow.textContent = "LEVEL 1 COMPLETE · SIGNAL ACQUIRED";
+          dialogTitle.textContent = "The shore answers.";
+          dialogText.textContent = "You mapped the shoreline carrier and recovered its echoes. The Quiet Wilds are ready when you are.";
+          startButton.textContent = "Continue to Level 2";
+          addScore(350 + Math.max(0, 180 - Math.floor(elapsed)));
         } else if (currentLevel === 3 && won) {
           localStorage.setItem("signalHunter.level3Complete", "true");
           dialogEyebrow.textContent = "LEVEL 3 COMPLETE · TRANSMITTER SILENCED";
           dialogTitle.textContent = "The lab falls quiet.";
           dialogText.textContent = "You cracked both frequency locks, recovered all three access keys, and shut down the unknown transmitter's guardian.";
           startButton.textContent = "Replay Level 3";
+          addScore(1000 + Math.max(0, 420 - Math.floor(elapsed)));
         } else if (currentLevel === 3) {
           dialogEyebrow.textContent = "SUBLEVEL 03 · SIGNAL LOST";
           dialogTitle.textContent = "The lab has you cornered.";
           dialogText.textContent = "Robots, cameras, and the core are still active. Tune both harmonics, find the hidden passage, and time your pulses against the guardian.";
           startButton.textContent = "Retry Level 3";
+        } else if (currentLevel === 2) {
+          dialogEyebrow.textContent = "LEVEL 2 · SIGNAL LOST";
+          dialogTitle.textContent = "The wilds have quieted.";
+          dialogText.textContent = `You recovered ${activeEchoes().filter(echo => echo.found).length} of ${TOTAL_ECHOES} echoes. Take a breath, then try another route through the wilds.`;
+          startButton.textContent = "Retry Level 2";
         } else {
-          dialogEyebrow.textContent = won ? "Signal restored · expedition complete" : "The wilds have quieted";
-          dialogTitle.textContent = won ? "The beacon remembers." : "Lost in the quiet.";
-          dialogText.textContent = won
-            ? "Every echo is home. A warm light returns to the Quiet Wilds — this place is alive again."
-            : `You recovered ${echoes.filter(echo => echo.found).length} of ${TOTAL_ECHOES} echoes. Take a breath, then try another route through the wilds.`;
-          startButton.textContent = won ? "Explore again" : "Try again";
+          dialogEyebrow.textContent = "LEVEL 1 · SIGNAL LOST";
+          dialogTitle.textContent = "The tide has gone quiet.";
+          dialogText.textContent = `You recovered ${activeEchoes().filter(echo => echo.found).length} of ${shorelineEchoes.length} shore echoes. Follow the coast and listen for the carrier again.`;
+          startButton.textContent = "Retry Level 1";
+        }
+        if (won) {
+          playTone(523, .35, .045, "sine");
+          window.setTimeout(() => playTone(659, .35, .04, "sine"), 150);
+          window.setTimeout(() => playTone(784, .55, .045, "sine"), 310);
         }
         updateHud();
       }
@@ -849,6 +1184,11 @@
 
       function scan() {
         if (state !== "playing" || cooldown > 0) return;
+        if (battery < 18) {
+          showMessage("Scanner battery low · wait for the cell to recharge");
+          return;
+        }
+        battery = Math.max(0, battery - 18);
         playTone(signalState === "Strong" ? 820 : signalState === "Medium" ? 620 : 430, .2, .035, "triangle");
         scanTimer = SCAN_DURATION;
         cooldown = SCAN_COOLDOWN;
@@ -867,6 +1207,8 @@
               lab.boss.health--;
               playTone(lab.boss.health ? 930 : 1180, .28, .045, "triangle");
               if (lab.boss.health <= 0) {
+                addScore(1000);
+                spawnParticles(lab.boss.x, lab.boss.y, "#a9f6ff", 34);
                 showMessage("CORE GUARDIAN DEFEATED");
                 finishGame(true);
                 return;
@@ -883,7 +1225,8 @@
           return;
         }
         let revealed = 0;
-        for (const echo of echoes) {
+        const objectives = activeEchoes();
+        for (const echo of objectives) {
           if (!echo.found && Math.hypot(echo.x - player.x, echo.y - player.y) <= SCAN_RADIUS) {
             if (!echo.revealed) revealed++;
             echo.revealed = true;
@@ -911,6 +1254,11 @@
           return false;
         }
         if (x < radius || y < radius || x > WORLD.width - radius || y > WORLD.height - radius) return true;
+        if (currentLevel === 1) {
+          const waterX = (x - 1510) / 235;
+          const waterY = (y - 720) / 150;
+          if (waterX * waterX + waterY * waterY < 1.08) return true;
+        }
         for (const [rx, ry, rw, rh] of rocks) {
           const nearestX = Math.max(rx - rw / 2, Math.min(x, rx + rw / 2));
           const nearestY = Math.max(ry - rh / 2, Math.min(y, ry + rh / 2));
@@ -927,11 +1275,34 @@
         const backX = player.x - player.vx * .035 + (random() - .5) * 8;
         const backY = player.y - player.vy * .035 + (random() - .5) * 5 + 9;
         footsteps.push({ x: backX, y: backY, life: .42, size: 2 + random() * 2 });
+        if (Math.random() < .72) playTone(115 + Math.random() * 28, .055, .006, "triangle");
+      }
+
+      function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 24 + Math.random() * 100;
+          particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: .42 + Math.random() * .5,
+            maxLife: .9,
+            size: 1.5 + Math.random() * 3,
+            color
+          });
+        }
       }
 
       function update(dt) {
         if (state !== "playing") return;
         elapsed += dt;
+        battery = Math.min(100, battery + dt * 4.5);
+        hudRefreshTimer -= dt;
+        if (hudRefreshTimer <= 0) {
+          hudRefreshTimer = .2;
+          updateHud();
+        }
         cooldown = Math.max(0, cooldown - dt);
         scanTimer = Math.max(0, scanTimer - dt);
         messageTimer = Math.max(0, messageTimer - dt);
@@ -972,11 +1343,20 @@
           footsteps[i].life -= dt;
           if (footsteps[i].life <= 0) footsteps.splice(i, 1);
         }
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const particle = particles[i];
+          particle.life -= dt;
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          particle.vx *= Math.exp(-dt * 2.8);
+          particle.vy *= Math.exp(-dt * 2.8);
+          if (particle.life <= 0) particles.splice(i, 1);
+        }
         updateSignalHud();
         if (currentLevel === 3) {
           updateLab(dt);
-          scanButton.disabled = cooldown > 0;
-          scanButton.textContent = cooldown > 0 ? `◎  Recharge ${cooldown.toFixed(1)}s` : "◎  Scan pulse";
+          scanButton.disabled = cooldown > 0 || battery < 18;
+          scanButton.textContent = cooldown > 0 ? `◎  Recharge ${cooldown.toFixed(1)}s` : battery < 18 ? "◎  Charging" : "◎  Scan pulse";
           return;
         }
 
@@ -1009,16 +1389,19 @@
           }
         }
 
-        for (const echo of echoes) {
+        const objectives = activeEchoes();
+        for (const echo of objectives) {
           if (!echo.found && echo.revealed && Math.hypot(echo.x - player.x, echo.y - player.y) < 27) {
             echo.found = true;
+            addScore(currentLevel === 1 ? 150 : 100);
+            spawnParticles(echo.x, echo.y, currentLevel === 1 ? "#83e6f4" : "#b2f3ad", 14);
             showMessage("Echo recovered · signal stabilized");
             updateHud();
-            if (echoes.every(item => item.found)) { finishGame(true); return; }
+            if (objectives.every(item => item.found)) { finishGame(true); return; }
           }
         }
 
-        const target = echoes.find(echo => !echo.found);
+        const target = objectives.find(echo => !echo.found);
         if (target) {
           const targetX = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
           const targetY = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
@@ -1026,8 +1409,8 @@
           camera.x += (targetX - camera.x) * cameraEase;
           camera.y += (targetY - camera.y) * cameraEase;
         }
-        scanButton.disabled = cooldown > 0;
-        scanButton.textContent = cooldown > 0 ? `◎  Recharge ${cooldown.toFixed(1)}s` : "◎  Scan pulse";
+        scanButton.disabled = cooldown > 0 || battery < 18;
+        scanButton.textContent = cooldown > 0 ? `◎  Recharge ${cooldown.toFixed(1)}s` : battery < 18 ? "◎  Charging" : "◎  Scan pulse";
       }
 
       function worldToScreen(x, y) { return { x: x - camera.x, y: y - camera.y }; }
@@ -1153,8 +1536,45 @@
         }
       }
 
+      function drawWater() {
+        const water = worldToScreen(1510, 720);
+        const gradient = ctx.createRadialGradient(water.x - 55, water.y - 48, 8, water.x, water.y, 250);
+        gradient.addColorStop(0, "rgba(91, 187, 190, .94)");
+        gradient.addColorStop(.58, "rgba(42, 119, 130, .97)");
+        gradient.addColorStop(1, "rgba(24, 76, 80, .99)");
+        ctx.save();
+        ctx.shadowColor = "rgba(82, 195, 190, .38)";
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = "rgba(169, 196, 128, .56)";
+        ctx.beginPath(); ctx.ellipse(water.x, water.y, 247, 160, -.12, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = gradient;
+        ctx.beginPath(); ctx.ellipse(water.x, water.y, 232, 145, -.12, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(water.x, water.y, 231, 144, -.12, 0, Math.PI * 2); ctx.clip();
+        for (let i = 0; i < 7; i++) {
+          const phase = elapsed * .32 + i * 1.18;
+          const x = water.x + Math.cos(phase) * (38 + i * 23);
+          const y = water.y + Math.sin(phase * .82) * (25 + i * 12);
+          ctx.strokeStyle = `rgba(185, 241, 220, ${.1 + (Math.sin(phase) + 1) * .05})`;
+          ctx.lineWidth = 1 + (i % 3) * .35;
+          ctx.beginPath(); ctx.ellipse(x, y, 14 + (i % 4) * 5, 3 + (i % 3), -.15, 0, Math.PI * 2); ctx.stroke();
+        }
+        for (let i = 0; i < 13; i++) {
+          const x = water.x + Math.sin(i * 14.3 + elapsed * .2) * (35 + (i * 17) % 140);
+          const y = water.y + Math.cos(i * 7.1 + elapsed * .17) * (20 + (i * 13) % 88);
+          ctx.fillStyle = `rgba(221, 255, 224, ${.13 + (i % 3) * .04})`;
+          ctx.fillRect(x, y, 2 + i % 3, 1);
+        }
+        ctx.restore();
+        ctx.strokeStyle = "rgba(202, 220, 150, .4)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(water.x, water.y, 236, 149, -.12, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+
       function drawEchoes() {
-        for (const echo of echoes) {
+        for (const echo of activeEchoes()) {
           if (echo.found || !echo.revealed) continue;
           const p = worldToScreen(echo.x, echo.y);
           if (p.x < -40 || p.x > viewportWidth + 40 || p.y < -40 || p.y > viewportHeight + 40) continue;
@@ -1350,6 +1770,34 @@
         }
       }
 
+      function drawParticles() {
+        for (const particle of particles) {
+          const p = worldToScreen(particle.x, particle.y);
+          const alpha = Math.max(0, particle.life / particle.maxLife);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = particle.color;
+          ctx.shadowColor = particle.color;
+          ctx.shadowBlur = 12;
+          ctx.beginPath(); ctx.arc(p.x, p.y, particle.size * alpha, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+      }
+
+      function drawPlayerLighting() {
+        const p = worldToScreen(player.x, player.y);
+        const color = currentLevel === 3 ? "94, 210, 255" : currentLevel === 1 ? "123, 221, 207" : "181, 232, 157";
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        const glow = ctx.createRadialGradient(p.x, p.y - 5, 3, p.x, p.y - 5, currentLevel === 3 ? 210 : 170);
+        glow.addColorStop(0, `rgba(${color}, .19)`);
+        glow.addColorStop(.35, `rgba(${color}, .07)`);
+        glow.addColorStop(1, `rgba(${color}, 0)`);
+        ctx.fillStyle = glow;
+        ctx.fillRect(p.x - 220, p.y - 220, 440, 440);
+        ctx.restore();
+      }
+
       function drawPulse() {
         if (scanTimer <= 0) return;
         const p = worldToScreen(player.x, player.y);
@@ -1361,7 +1809,7 @@
       }
 
       function drawRadar() {
-        const transmitter = currentLevel === 3 ? lab.transmitter : echoes.find(echo => echo.radio);
+        const transmitter = activeTransmitter();
         const dx = transmitter.x - player.x;
         const dy = transmitter.y - player.y;
         const distance = Math.hypot(dx, dy);
@@ -1804,6 +2252,7 @@
         if (lab.boss.active) drawLabBoss();
         drawFootsteps();
         drawPlayer();
+        drawParticles();
         drawPulse();
       }
 
@@ -1813,6 +2262,7 @@
           drawLab();
         } else {
           drawGround();
+          if (currentLevel === 1) drawWater();
           drawTrail();
           drawRocks(false);
           drawTrees(false);
@@ -1822,8 +2272,10 @@
           drawPlayer();
           drawTrees(true);
           drawRocks(true);
+          drawParticles();
           drawPulse();
         }
+        drawPlayerLighting();
         const vignette = ctx.createRadialGradient(viewportWidth / 2, viewportHeight / 2, viewportHeight * .2, viewportWidth / 2, viewportHeight / 2, viewportWidth * .72);
         vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
         vignette.addColorStop(1, "rgba(4, 12, 9, .34)");
@@ -1843,36 +2295,60 @@
       requestAnimationFrame(frame);
 
       startButton.addEventListener("click", startGame);
+      selectButton.addEventListener("click", showLevelSelect);
+      backButton.addEventListener("click", showMainMenu);
+      levelSelect.addEventListener("click", event => {
+        const card = event.target.closest(".level-card");
+        if (!card || card.disabled) return;
+        const level = Number(card.dataset.level);
+        if (level >= 1 && level <= 3) startLevel(level);
+      });
       scanButton.addEventListener("click", scan);
+      pauseButton.addEventListener("click", togglePause);
       soundButton.addEventListener("click", () => {
         soundEnabled = !soundEnabled;
         soundButton.setAttribute("aria-pressed", String(soundEnabled));
-        soundButton.setAttribute("aria-label", soundEnabled ? "Mute radar sound effects" : "Enable radar sound effects");
+        soundButton.setAttribute("aria-label", soundEnabled ? "Mute game music and sound effects" : "Enable game music and sound effects");
         soundLabel.textContent = soundEnabled ? "Sound on" : "Muted";
         if (soundEnabled) {
           ensureAudio();
+          startMusic();
           playTone(690, .12, .025, "sine");
-        }
+        } else stopMusic();
       });
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
-        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "escape"].includes(key)) event.preventDefault();
+        if (key === "escape" && !event.repeat) { togglePause(); return; }
         if (key === " " && !event.repeat) scan();
         if (currentLevel === 3 && !event.repeat && (key === "e" || key === "enter")) handleLabInteraction(key);
-        if (key === "enter" && state !== "playing") startGame();
+        if (key === "enter" && state !== "playing" && (menuView !== "select" || state === "paused")) startGame();
         keys.add(key);
       });
       window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
-      window.addEventListener("blur", () => keys.clear());
+      window.addEventListener("blur", () => {
+        keys.clear();
+        if (state === "playing") togglePause();
+      });
+      document.querySelectorAll(".touch-key").forEach(button => {
+        const key = button.dataset.key;
+        const release = event => {
+          event.preventDefault();
+          keys.delete(key);
+          button.classList.remove("pressed");
+        };
+        button.addEventListener("pointerdown", event => {
+          event.preventDefault();
+          keys.add(key);
+          button.classList.add("pressed");
+          button.setPointerCapture(event.pointerId);
+        });
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointercancel", release);
+        button.addEventListener("lostpointercapture", release);
+      });
 
-      if (level3Unlocked) {
-        dialogEyebrow.textContent = "LEVEL 3 UNLOCKED · SUBLEVEL 03";
-        dialogTitle.textContent = "Enter the underground lab.";
-        dialogText.textContent = "The forest echoes led below the roots. Recover three access keys, tune both harmonic locks, uncover the hidden passage, and confront the unknown transmitter.";
-        startButton.textContent = "Enter Level 3";
-      } else {
-        startButton.textContent = "Begin Level 2";
-      }
+      showMainMenu();
       updateHud();
       updateSignalHud();
     })();
