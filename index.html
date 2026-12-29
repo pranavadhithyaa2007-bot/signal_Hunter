@@ -79,6 +79,18 @@
     .hud-block { min-width: 93px; }
     .section-label { display: block; margin-bottom: 4px; font-size: 9px; }
     .value { font-size: 13px; font-weight: 650; letter-spacing: .04em; }
+    .signal-readout { display: flex; align-items: baseline; gap: 7px; }
+    .signal-level { font-size: 12px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+    .signal-level.weak { color: #e3b46e; }
+    .signal-level.medium { color: #d7ed9b; }
+    .signal-level.strong { color: #9ff1ba; text-shadow: 0 0 12px rgba(159, 241, 186, .5); }
+    .signal-distance { color: #91a995; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .signal-bars { display: flex; width: 43px; height: 4px; gap: 3px; margin-top: 5px; }
+    .signal-bars i { flex: 1; border-radius: 4px; background: rgba(167, 244, 189, .14); }
+    .signal-bars i.lit { background: currentColor; box-shadow: 0 0 7px currentColor; }
+    .signal-meter.weak { color: #e3b46e; }
+    .signal-meter.medium { color: #d7ed9b; }
+    .signal-meter.strong { color: #9ff1ba; }
     .signal-count { gap: 5px; }
     .pip {
       width: 9px;
@@ -167,7 +179,7 @@
       box-shadow: 0 5px 22px rgba(167, 244, 189, .12);
     }
     .primary-button:hover { transform: translateY(-2px); background: #c1ffd0; box-shadow: 0 8px 26px rgba(167, 244, 189, .2); }
-    .primary-button:focus-visible, .scan-button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+    .primary-button:focus-visible, .scan-button:focus-visible, .sound-button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 
     .game-footer {
       min-height: 61px;
@@ -201,6 +213,18 @@
       cursor: pointer;
       white-space: nowrap;
     }
+    .sound-button {
+      padding: 8px 10px;
+      border: 1px solid rgba(167, 244, 189, .14);
+      border-radius: 7px;
+      background: rgba(232, 247, 224, .035);
+      color: #b7c9b8;
+      font: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .sound-button[aria-pressed="false"] { color: #7d8f81; }
     .scan-button:disabled { opacity: .48; cursor: default; }
     .bottom-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; color: #728579; font-size: 10px; letter-spacing: .04em; }
     .bottom-note strong { color: #9eb4a2; font-weight: 600; }
@@ -222,6 +246,8 @@
     @media (max-width: 410px) {
       .status-tag { display: none !important; }
       .controls .control:nth-child(3) { display: none; }
+      .sound-label { display: none; }
+      .game-footer { gap: 7px; }
       .viewport { min-height: 340px; }
     }
   </style>
@@ -254,6 +280,14 @@
             <span class="section-label">Region</span>
             <div class="value">Mosslight</div>
           </div>
+          <div class="hud-block signal-meter" id="signalMeter">
+            <span class="section-label">Radio signal</span>
+            <div class="signal-readout">
+              <span class="signal-level medium" id="signalState">Medium</span>
+              <span class="signal-distance" id="signalDistance">550 m</span>
+            </div>
+            <div class="signal-bars" id="signalBars" aria-hidden="true"><i class="lit"></i><i class="lit"></i><i></i></div>
+          </div>
         </div>
         <div class="hud-side">
           <div class="status-tag"><span class="status-dot"></span><span id="statusText">Awaiting signal</span></div>
@@ -279,6 +313,7 @@
           <span class="control"><kbd>SPACE</kbd> Ping</span>
           <span class="control"><kbd>SHIFT</kbd> Sprint</span>
         </div>
+        <button class="sound-button" id="soundButton" type="button" aria-label="Mute radar sound effects" aria-pressed="true">♫ <span class="sound-label" id="soundLabel">Sound on</span></button>
         <button class="scan-button" id="scanButton" type="button" disabled>◎ &nbsp;Scan pulse</button>
       </footer>
     </section>
@@ -298,9 +333,15 @@
       const overlay = document.getElementById("overlay");
       const startButton = document.getElementById("startButton");
       const scanButton = document.getElementById("scanButton");
+      const soundButton = document.getElementById("soundButton");
+      const soundLabel = document.getElementById("soundLabel");
       const signalCount = document.getElementById("signalCount");
       const healthLabel = document.getElementById("health");
       const statusText = document.getElementById("statusText");
+      const signalStateLabel = document.getElementById("signalState");
+      const signalDistanceLabel = document.getElementById("signalDistance");
+      const signalMeter = document.getElementById("signalMeter");
+      const signalBars = document.getElementById("signalBars");
       const dialogIcon = document.getElementById("dialogIcon");
       const dialogEyebrow = document.getElementById("dialogEyebrow");
       const dialogTitle = document.getElementById("dialogTitle");
@@ -392,6 +433,10 @@
       let transientMessage = "";
       let viewportWidth = 0;
       let viewportHeight = 0;
+      let signalState = "";
+      let displayedSignalDistance = -1;
+      let audioContext = null;
+      let soundEnabled = true;
 
       function resize() {
         const rect = viewport.getBoundingClientRect();
@@ -427,13 +472,64 @@
         }
       }
 
+      function ensureAudio() {
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextConstructor) return;
+        if (!audioContext) audioContext = new AudioContextConstructor();
+        if (audioContext.state === "suspended") void audioContext.resume();
+      }
+
+      function playTone(frequency, duration, volume, type) {
+        if (!soundEnabled || !audioContext) return;
+        const now = audioContext.currentTime;
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = type || "sine";
+        oscillator.frequency.setValueAtTime(frequency, now);
+        gain.gain.setValueAtTime(.0001, now);
+        gain.gain.exponentialRampToValueAtTime(volume, now + .025);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(now);
+        oscillator.stop(now + duration + .02);
+      }
+
+      function updateSignalHud() {
+        const transmitter = echoes.find(echo => echo.radio);
+        const distance = Math.hypot(transmitter.x - player.x, transmitter.y - player.y);
+        const nextState = distance <= 260 ? "Strong" : distance <= 680 ? "Medium" : "Weak";
+        if (nextState !== signalState) {
+          const previousState = signalState;
+          signalState = nextState;
+          const stateClass = signalState.toLowerCase();
+          signalStateLabel.textContent = signalState;
+          signalStateLabel.className = `signal-level ${stateClass}`;
+          signalMeter.className = `hud-block signal-meter ${stateClass}`;
+          const litBars = signalState === "Strong" ? 3 : signalState === "Medium" ? 2 : 1;
+          Array.from(signalBars.children).forEach((bar, index) => bar.classList.toggle("lit", index < litBars));
+          if (previousState && state === "playing") {
+            const frequency = signalState === "Strong" ? 880 : signalState === "Medium" ? 620 : 390;
+            playTone(frequency, .2, .035, "sine");
+          }
+        }
+        const roundedDistance = Math.round(distance);
+        if (roundedDistance !== displayedSignalDistance) {
+          displayedSignalDistance = roundedDistance;
+          signalDistanceLabel.textContent = `${roundedDistance} m`;
+          signalDistanceLabel.setAttribute("aria-label", `${roundedDistance} meters from the transmitter`);
+        }
+      }
+
       function startGame() {
         if (state === "ready" || state === "won" || state === "lost") {
           if (state !== "ready") resetGame();
+          ensureAudio();
           state = "playing";
           overlay.classList.add("hidden");
           camera.x = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
           camera.y = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
+          updateSignalHud();
           updateHud();
           lastTime = performance.now();
         }
@@ -473,6 +569,7 @@
 
       function scan() {
         if (state !== "playing" || cooldown > 0) return;
+        playTone(signalState === "Strong" ? 820 : signalState === "Medium" ? 620 : 430, .2, .035, "triangle");
         scanTimer = SCAN_DURATION;
         cooldown = SCAN_COOLDOWN;
         pulseRadius = 18;
@@ -550,6 +647,7 @@
           footsteps[i].life -= dt;
           if (footsteps[i].life <= 0) footsteps.splice(i, 1);
         }
+        updateSignalHud();
 
         for (const sentinel of sentinels) {
           sentinel.phase += dt * .72;
@@ -591,24 +689,15 @@
 
         const target = echoes.find(echo => !echo.found);
         if (target) {
-          const targetAngle = Math.atan2(target.y - player.y, target.x - player.x);
           const targetX = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
           const targetY = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
           const cameraEase = 1 - Math.exp(-dt * 8);
           camera.x += (targetX - camera.x) * cameraEase;
           camera.y += (targetY - camera.y) * cameraEase;
-          drawCompass(targetAngle, target.radio ? "SIGNAL" : "ECHO");
         }
         scanButton.disabled = cooldown > 0;
         scanButton.textContent = cooldown > 0 ? `◎  Recharge ${cooldown.toFixed(1)}s` : "◎  Scan pulse";
       }
-
-      function drawCompass(angle, label) {
-        currentCompassAngle = angle;
-        currentCompassLabel = label;
-      }
-      let currentCompassAngle = 0;
-      let currentCompassLabel = "SIGNAL";
 
       function worldToScreen(x, y) { return { x: x - camera.x, y: y - camera.y }; }
 
@@ -940,24 +1029,103 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, pulseRadius, 0, Math.PI * 2); ctx.fill();
       }
 
-      function drawCompass() {
-        const cx = viewportWidth - 37;
-        const cy = 40;
-        ctx.fillStyle = "rgba(9, 22, 18, .72)";
-        ctx.beginPath(); ctx.arc(cx, cy, 23, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "rgba(197, 231, 194, .18)";
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.stroke();
+      function drawRadar() {
+        const transmitter = echoes.find(echo => echo.radio);
+        const dx = transmitter.x - player.x;
+        const dy = transmitter.y - player.y;
+        const distance = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx);
+        const radius = 47;
+        const cx = viewportWidth - radius - 19;
+        const cy = radius + 72;
+        const color = signalState === "Strong" ? "#a5ffc4" : signalState === "Medium" ? "#d7f59a" : "#f2bf75";
+
+        ctx.save();
+        ctx.shadowColor = color;
+        ctx.shadowBlur = signalState === "Strong" ? 20 : 12;
+        ctx.fillStyle = "rgba(7, 21, 17, .94)";
+        ctx.beginPath(); ctx.arc(cx, cy, radius + 8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(currentCompassAngle);
-        ctx.fillStyle = "#cbf59a";
-        ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.clip();
+        const glass = ctx.createRadialGradient(-12, -16, 2, 0, 0, radius);
+        glass.addColorStop(0, "rgba(23, 65, 48, .98)");
+        glass.addColorStop(1, "rgba(7, 27, 24, .98)");
+        ctx.fillStyle = glass;
+        ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+
+        for (const ring of [14, 27, 39]) {
+          ctx.strokeStyle = "rgba(172, 235, 190, .16)";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(0, 0, ring, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(172, 235, 190, .12)";
+        ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.moveTo(0, -radius); ctx.lineTo(0, radius); ctx.stroke();
+
+        const sweepAngle = elapsed * 1.65;
+        ctx.save();
+        ctx.rotate(sweepAngle);
+        const sweep = ctx.createRadialGradient(0, 0, 3, 0, 0, radius);
+        sweep.addColorStop(0, "rgba(170, 255, 197, .02)");
+        sweep.addColorStop(.82, "rgba(170, 255, 197, .13)");
+        sweep.addColorStop(1, "rgba(170, 255, 197, .02)");
+        ctx.fillStyle = sweep;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, radius, -.68, .06); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "rgba(186, 255, 207, .74)";
+        ctx.shadowColor = "#9fffc1";
+        ctx.shadowBlur = 9;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(radius - 1, 0); ctx.stroke();
         ctx.restore();
-        ctx.fillStyle = "rgba(223, 239, 211, .65)";
-        ctx.font = "8px Segoe UI, sans-serif";
+
+        const targetRadius = distance < 1 ? 0 : 7 + Math.min(1, distance / 900) * (radius - 18);
+        const targetX = Math.cos(angle) * targetRadius;
+        const targetY = Math.sin(angle) * targetRadius;
+        const wave = (elapsed * .85) % 1;
+        ctx.strokeStyle = signalState === "Strong" ? "rgba(165, 255, 196, .48)" : "rgba(215, 245, 154, .34)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(targetX, targetY); ctx.stroke();
+        ctx.strokeStyle = `rgba(191, 255, 210, ${.55 * (1 - wave)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(targetX, targetY, 3 + wave * 10, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 13;
+        ctx.beginPath(); ctx.arc(targetX, targetY, signalState === "Strong" ? 4 : 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.restore();
+
+        ctx.strokeStyle = "rgba(190, 239, 201, .3)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, radius + 1, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "rgba(221, 241, 220, .45)";
+        ctx.font = "7px Segoe UI, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(currentCompassLabel, cx, cy + 36);
+        ctx.fillText("N", cx, cy - radius + 9);
+        ctx.fillText("E", cx + radius - 8, cy + 2);
+        ctx.fillText("S", cx, cy + radius - 4);
+        ctx.fillText("W", cx - radius + 8, cy + 2);
+
+        ctx.save();
+        ctx.translate(cx + targetX, cy + targetY);
+        ctx.rotate(angle);
+        ctx.fillStyle = "#f3ffe5";
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-4, -3.2); ctx.lineTo(-2, 0); ctx.lineTo(-4, 3.2); ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "rgba(211, 235, 214, .77)";
+        ctx.font = "700 8px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.letterSpacing = "1px";
+        ctx.fillText("SIGNAL RADAR", cx, cy - radius - 8);
+        ctx.fillStyle = color;
+        ctx.font = "700 7px Segoe UI, sans-serif";
+        ctx.fillText(signalState.toUpperCase(), cx, cy + radius + 15);
+        ctx.letterSpacing = "0px";
       }
 
       function drawMessage() {
@@ -989,13 +1157,13 @@
         drawTrees(true);
         drawRocks(true);
         drawPulse();
-        drawCompass();
-        drawMessage();
         const vignette = ctx.createRadialGradient(viewportWidth / 2, viewportHeight / 2, viewportHeight * .2, viewportWidth / 2, viewportHeight / 2, viewportWidth * .72);
         vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
         vignette.addColorStop(1, "rgba(4, 12, 9, .34)");
         ctx.fillStyle = vignette;
         ctx.fillRect(0, 0, viewportWidth, viewportHeight);
+        drawRadar();
+        drawMessage();
       }
 
       function frame(now) {
@@ -1009,6 +1177,16 @@
 
       startButton.addEventListener("click", startGame);
       scanButton.addEventListener("click", scan);
+      soundButton.addEventListener("click", () => {
+        soundEnabled = !soundEnabled;
+        soundButton.setAttribute("aria-pressed", String(soundEnabled));
+        soundButton.setAttribute("aria-label", soundEnabled ? "Mute radar sound effects" : "Enable radar sound effects");
+        soundLabel.textContent = soundEnabled ? "Sound on" : "Muted";
+        if (soundEnabled) {
+          ensureAudio();
+          playTone(690, .12, .025, "sine");
+        }
+      });
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
         if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
@@ -1020,6 +1198,7 @@
       window.addEventListener("blur", () => keys.clear());
 
       updateHud();
+      updateSignalHud();
     })();
   </script>
 </body>
