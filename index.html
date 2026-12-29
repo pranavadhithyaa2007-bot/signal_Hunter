@@ -262,14 +262,14 @@
           <h1>SIGNAL HUNTER</h1>
         </div>
       </div>
-      <div class="chapter">THE QUIET WILDS&nbsp; / &nbsp;EXPEDITION 01</div>
+      <div class="chapter" id="levelChapter">LEVEL 2&nbsp; / &nbsp;THE QUIET WILDS</div>
     </header>
 
     <section class="game-shell" aria-label="Signal Hunter game">
       <div class="hud">
         <div class="hud-group">
           <div class="hud-block">
-            <span class="section-label">Echoes found</span>
+            <span class="section-label" id="objectiveLabel">Echoes found</span>
             <div class="signal-count" id="signalCount" aria-label="0 of 5 echoes found"></div>
           </div>
           <div class="hud-block">
@@ -278,7 +278,7 @@
           </div>
           <div class="hud-block">
             <span class="section-label">Region</span>
-            <div class="value">Mosslight</div>
+            <div class="value" id="regionName">Mosslight</div>
           </div>
           <div class="hud-block signal-meter" id="signalMeter">
             <span class="section-label">Radio signal</span>
@@ -312,14 +312,15 @@
           <span class="control"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
           <span class="control"><kbd>SPACE</kbd> Ping</span>
           <span class="control"><kbd>SHIFT</kbd> Sprint</span>
+          <span class="control" id="labControl" style="display:none"><kbd>E</kbd> Interact / <kbd>ENTER</kbd> Lock</span>
         </div>
         <button class="sound-button" id="soundButton" type="button" aria-label="Mute radar sound effects" aria-pressed="true">♫ <span class="sound-label" id="soundLabel">Sound on</span></button>
         <button class="scan-button" id="scanButton" type="button" disabled>◎ &nbsp;Scan pulse</button>
       </footer>
     </section>
     <div class="bottom-note">
-      <span>Keep your ears open. The forest answers in waves.</span>
-      <span><strong>TIP</strong> &nbsp;A pulse reveals nearby echoes.</span>
+      <span id="fieldNote">Keep your ears open. The forest answers in waves.</span>
+      <span><strong>TIP</strong> &nbsp;<span id="fieldTip">A pulse reveals nearby echoes.</span></span>
     </div>
   </main>
 
@@ -342,6 +343,12 @@
       const signalDistanceLabel = document.getElementById("signalDistance");
       const signalMeter = document.getElementById("signalMeter");
       const signalBars = document.getElementById("signalBars");
+      const objectiveLabel = document.getElementById("objectiveLabel");
+      const regionName = document.getElementById("regionName");
+      const levelChapter = document.getElementById("levelChapter");
+      const labControl = document.getElementById("labControl");
+      const fieldNote = document.getElementById("fieldNote");
+      const fieldTip = document.getElementById("fieldTip");
       const dialogIcon = document.getElementById("dialogIcon");
       const dialogEyebrow = document.getElementById("dialogEyebrow");
       const dialogTitle = document.getElementById("dialogTitle");
@@ -365,6 +372,41 @@
         { x: 605, y: 1260, found: false, revealed: false },
         { x: 1710, y: 1255, found: false, revealed: false }
       ];
+      const lab = {
+        world: { width: 1700, height: 1100 },
+        walls: [
+          [80, 390, 360, 18], [560, 390, 390, 18], [1050, 390, 570, 18],
+          [80, 690, 400, 18], [620, 690, 790, 18], [1550, 690, 70, 18]
+        ],
+        hiddenWall: { x: 1410, y: 680, width: 140, height: 20 },
+        hiddenPassage: { x: 1370, y: 635, revealed: false, open: false },
+        keys: [
+          { x: 300, y: 250, color: "#70eaff", found: false, name: "Cyan access key" },
+          { x: 800, y: 890, color: "#e5ba64", found: false, name: "Amber access key" },
+          { x: 1480, y: 850, color: "#cf8cff", found: false, name: "Violet access key" }
+        ],
+        consoles: [
+          { x: 680, y: 545, target: 1, dial: 0, solved: false, title: "HARMONIC A", hint: "Echo pattern: raise the baseline one step." },
+          { x: 1110, y: 545, target: 2, dial: 0, solved: false, title: "HARMONIC B", hint: "Reference carrier: 104.7 MHz." }
+        ],
+        frequencies: ["88.1", "94.7", "104.7"],
+        lasers: [
+          { x: 850, y: 550, width: 12, height: 154, key: 0, console: 0, phase: .2 },
+          { x: 1260, y: 550, width: 12, height: 154, key: 1, console: 1, phase: 1.4 }
+        ],
+        cameras: [
+          { x: 760, y: 445, angle: 0, phase: .1, range: 240, detection: 0 },
+          { x: 1040, y: 750, angle: 0, phase: 2.4, range: 260, detection: 0 },
+          { x: 1390, y: 460, angle: 0, phase: 4.1, range: 300, detection: 0 }
+        ],
+        robots: [
+          { x: 720, y: 560, anchorX: 720, anchorY: 560, phase: 0, range: 76, speed: 1.2 },
+          { x: 980, y: 910, anchorX: 980, anchorY: 910, phase: 2.1, range: 92, speed: .9 },
+          { x: 1430, y: 310, anchorX: 1430, anchorY: 310, phase: 4.2, range: 65, speed: 1.1 }
+        ],
+        transmitter: { x: 1490, y: 220, revealed: false },
+        boss: { active: false, x: 1490, y: 220, health: 3, phase: "dormant", timer: 0, shockwave: 0 }
+      };
       const sentinels = [
         { x: 750, y: 560, anchorX: 750, anchorY: 560, phase: .3, speed: 36 },
         { x: 1515, y: 900, anchorX: 1515, anchorY: 900, phase: 2.6, speed: 31 },
@@ -437,6 +479,8 @@
       let displayedSignalDistance = -1;
       let audioContext = null;
       let soundEnabled = true;
+      let level3Unlocked = localStorage.getItem("signalHunter.level3Unlocked") === "true";
+      let currentLevel = level3Unlocked ? 3 : 2;
 
       function resize() {
         const rect = viewport.getBoundingClientRect();
@@ -451,24 +495,37 @@
       resize();
 
       function updateHud() {
-        const found = echoes.filter(echo => echo.found).length;
+        const objectives = currentLevel === 3 ? lab.keys : echoes;
+        const found = currentLevel === 3 ? lab.keys.filter(key => key.found).length : echoes.filter(echo => echo.found).length;
+        const total = objectives.length;
         signalCount.replaceChildren();
-        for (let i = 0; i < TOTAL_ECHOES; i++) {
+        for (let i = 0; i < total; i++) {
           const pip = document.createElement("span");
           pip.className = `pip${i < found ? " found" : ""}`;
           pip.setAttribute("aria-hidden", "true");
           signalCount.append(pip);
         }
-        signalCount.setAttribute("aria-label", `${found} of ${TOTAL_ECHOES} echoes found`);
+        objectiveLabel.textContent = currentLevel === 3 ? "Access keys" : "Echoes found";
+        signalCount.setAttribute("aria-label", currentLevel === 3 ? `${found} of ${total} access keys found` : `${found} of ${total} echoes found`);
         healthLabel.textContent = `${"♥ ".repeat(player.health).trim()}${player.health < 1 ? "—" : ""}`;
         healthLabel.setAttribute("aria-label", `${player.health} ${player.health === 1 ? "heart" : "hearts"}`);
         scanButton.disabled = state !== "playing" || cooldown > 0;
+        regionName.textContent = currentLevel === 3 ? "Sublevel 03" : "Mosslight";
+        levelChapter.textContent = currentLevel === 3 ? "LEVEL 3  /  SECRET UNDERGROUND LABORATORY" : "LEVEL 2  /  THE QUIET WILDS";
+        labControl.style.display = currentLevel === 3 ? "flex" : "none";
+        fieldNote.textContent = currentLevel === 3 ? "The carrier is buried beneath the oldest relay." : "Keep your ears open. The forest answers in waves.";
+        fieldTip.textContent = currentLevel === 3 ? "E interacts; tune with E and lock with Enter." : "A pulse reveals nearby echoes.";
         if (state === "playing") {
-          statusText.textContent = scanTimer > 0 ? "Pulse active" : echoes.some(echo => echo.revealed && !echo.found) ? "Echo in range" : "Searching";
+          if (scanTimer > 0) statusText.textContent = "Pulse active";
+          else if (currentLevel === 3 && lab.boss.active) statusText.textContent = `Core ${lab.boss.health} / 3`;
+          else if (currentLevel === 3) statusText.textContent = `${found} / ${total} keys`;
+          else statusText.textContent = echoes.some(echo => echo.revealed && !echo.found) ? "Echo in range" : "Searching";
         } else if (state === "ready") {
           statusText.textContent = "Awaiting signal";
         } else {
-          statusText.textContent = state === "won" ? "Beacon restored" : "Expedition ended";
+          statusText.textContent = currentLevel === 3
+            ? (state === "won" ? "Lab secured" : "Signal lost")
+            : (state === "won" ? "Beacon restored" : "Expedition ended");
         }
       }
 
@@ -496,7 +553,7 @@
       }
 
       function updateSignalHud() {
-        const transmitter = echoes.find(echo => echo.radio);
+        const transmitter = currentLevel === 3 ? lab.transmitter : echoes.find(echo => echo.radio);
         const distance = Math.hypot(transmitter.x - player.x, transmitter.y - player.y);
         const nextState = distance <= 260 ? "Strong" : distance <= 680 ? "Medium" : "Weak";
         if (nextState !== signalState) {
@@ -522,17 +579,38 @@
       }
 
       function startGame() {
-        if (state === "ready" || state === "won" || state === "lost") {
-          if (state !== "ready") resetGame();
-          ensureAudio();
-          state = "playing";
-          overlay.classList.add("hidden");
-          camera.x = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
-          camera.y = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
-          updateSignalHud();
-          updateHud();
-          lastTime = performance.now();
-        }
+        if (state === "playing") return;
+        if (state === "ready" && level3Unlocked) { startLevel3(); return; }
+        if (currentLevel === 2 && state === "won" && level3Unlocked) { startLevel3(); return; }
+        if (currentLevel === 3) { startLevel3(); return; }
+        startLevel2();
+      }
+
+      function startLevel2() {
+        currentLevel = 2;
+        resetGame();
+        launchLevel();
+      }
+
+      function startLevel3() {
+        if (!level3Unlocked) return;
+        currentLevel = 3;
+        resetLab();
+        player.x = 510; player.y = 545; player.health = 5; player.invulnerable = 0;
+        player.vx = 0; player.vy = 0; player.walkTime = 0; player.footstepTimer = 0; player.direction = "right";
+        launchLevel();
+      }
+
+      function launchLevel() {
+        ensureAudio();
+        state = "playing";
+        overlay.classList.add("hidden");
+        const world = currentLevel === 3 ? lab.world : WORLD;
+        camera.x = Math.max(0, Math.min(world.width - viewportWidth, player.x - viewportWidth / 2));
+        camera.y = Math.max(0, Math.min(world.height - viewportHeight, player.y - viewportHeight / 2));
+        updateSignalHud();
+        updateHud();
+        lastTime = performance.now();
       }
 
       function resetGame() {
@@ -548,17 +626,219 @@
         updateHud();
       }
 
+      function resetLab() {
+        lab.keys.forEach(key => { key.found = false; });
+        lab.consoles.forEach(console => { console.dial = 0; console.solved = false; });
+        lab.hiddenPassage.revealed = false;
+        lab.hiddenPassage.open = false;
+        lab.transmitter.revealed = false;
+        lab.cameras.forEach(camera => { camera.detection = 0; });
+        lab.robots.forEach(robot => {
+          robot.x = robot.anchorX; robot.y = robot.anchorY;
+        });
+        lab.boss.active = false;
+        lab.boss.x = lab.transmitter.x;
+        lab.boss.y = lab.transmitter.y;
+        lab.boss.health = 3;
+        lab.boss.phase = "dormant";
+        lab.boss.timer = 0;
+        lab.boss.shockwave = 0;
+        elapsed = 0;
+        footsteps.length = 0;
+        scanTimer = 0; cooldown = 0; pulseRadius = 0; transientMessage = "";
+      }
+
+      function labLaserActive(door) {
+        const unlocked = lab.keys[door.key].found && lab.consoles[door.console].solved;
+        return !unlocked && (elapsed + door.phase) % 3.4 < 2.25;
+      }
+
+      function touchesRect(x, y, radius, rect) {
+        const nearestX = Math.max(rect.x, Math.min(x, rect.x + rect.width));
+        const nearestY = Math.max(rect.y, Math.min(y, rect.y + rect.height));
+        return (x - nearestX) ** 2 + (y - nearestY) ** 2 < radius ** 2;
+      }
+
+      function handleLabInteraction(key) {
+        if (state !== "playing" || currentLevel !== 3 || (key !== "e" && key !== "enter")) return;
+        const station = lab.consoles.find(console => Math.hypot(console.x - player.x, console.y - player.y) < 82);
+        if (station) {
+          if (station.solved) {
+            showMessage("Harmonic lock already synchronized");
+          } else if (key === "e") {
+            station.dial = (station.dial + 1) % lab.frequencies.length;
+            showMessage(`${station.title} · ${lab.frequencies[station.dial]} MHz · ${station.hint}`);
+          } else if (station.dial === station.target) {
+            station.solved = true;
+            showMessage(`${station.title} synchronized · laser interlock released`);
+            updateHud();
+          } else {
+            showMessage("Frequency mismatch · retune the harmonic");
+            playTone(230, .16, .025, "square");
+          }
+          return;
+        }
+
+        if (Math.hypot(lab.hiddenPassage.x - player.x, lab.hiddenPassage.y - player.y) < 88 && key === "e") {
+          const passage = lab.hiddenPassage;
+          if (!passage.revealed) {
+            passage.revealed = true;
+            showMessage("Hidden service passage found · synchronize both harmonics and secure two keys");
+          } else if (!passage.open && lab.keys[0].found && lab.keys[1].found && lab.consoles.every(console => console.solved)) {
+            passage.open = true;
+            showMessage("Access granted · secret passage open");
+            playTone(740, .3, .035, "sine");
+          } else if (!passage.open) {
+            showMessage("Passage locked · two keys and both harmonic locks required");
+          }
+          return;
+        }
+
+        if (Math.hypot(lab.transmitter.x - player.x, lab.transmitter.y - player.y) < 100 && key === "e") {
+          const ready = lab.keys.every(accessKey => accessKey.found)
+            && lab.consoles.every(console => console.solved)
+            && lab.hiddenPassage.open;
+          if (!ready) {
+            showMessage("Transmitter controls offline · locate keys and tune both harmonics");
+          } else if (!lab.transmitter.revealed) {
+            showMessage("Unknown carrier masked · send a scan pulse first");
+          } else if (!lab.boss.active) {
+            lab.boss.active = true;
+            lab.boss.phase = "charge";
+            lab.boss.timer = 1.4;
+            showMessage("CORE GUARDIAN ONLINE · evade its charge, strike when the shield opens");
+            playTone(160, .45, .05, "sawtooth");
+            updateHud();
+          }
+        }
+      }
+
+      function hurtLabPlayer(message) {
+        if (player.invulnerable > 0) return;
+        player.health--;
+        player.invulnerable = 1.35;
+        player.vx = 0;
+        player.vy = 0;
+        showMessage(message);
+        updateHud();
+        if (player.health <= 0) finishGame(false);
+      }
+
+      function updateLab(dt) {
+        for (const accessKey of lab.keys) {
+          if (!accessKey.found && Math.hypot(accessKey.x - player.x, accessKey.y - player.y) < 27) {
+            accessKey.found = true;
+            showMessage(`${accessKey.name} acquired`);
+            playTone(760, .18, .035, "sine");
+            updateHud();
+          }
+        }
+
+        for (const door of lab.lasers) {
+          if (labLaserActive(door) && touchesRect(player.x, player.y, player.radius + 3, {
+            x: door.x - door.width / 2, y: door.y - door.height / 2, width: door.width, height: door.height
+          })) {
+            hurtLabPlayer("Laser contact · find cover and time the crossing");
+            if (state !== "playing") return;
+          }
+        }
+
+        for (const camera of lab.cameras) {
+          camera.angle = camera.phase + Math.sin(elapsed * .62 + camera.phase) * 1.05;
+          const dx = player.x - camera.x;
+          const dy = player.y - camera.y;
+          const distance = Math.hypot(dx, dy);
+          const angleToPlayer = Math.atan2(dy, dx);
+          const angleDifference = Math.atan2(Math.sin(angleToPlayer - camera.angle), Math.cos(angleToPlayer - camera.angle));
+          if (distance < camera.range && Math.abs(angleDifference) < .48) {
+            camera.detection += dt;
+            if (camera.detection > .9) {
+              camera.detection = 0;
+              hurtLabPlayer("Security camera spotted you · break its line of sight");
+              if (state !== "playing") return;
+            }
+          } else {
+            camera.detection = Math.max(0, camera.detection - dt * .7);
+          }
+        }
+
+        for (const robot of lab.robots) {
+          robot.phase += dt * robot.speed;
+          robot.x = robot.anchorX + Math.cos(robot.phase) * robot.range;
+          robot.y = robot.anchorY + Math.sin(robot.phase * .76) * robot.range * .38;
+          if (Math.hypot(player.x - robot.x, player.y - robot.y) < player.radius + 19) {
+            hurtLabPlayer("Patrol robot collision · keep moving");
+            if (state !== "playing") return;
+          }
+        }
+
+        if (lab.boss.active) {
+          const boss = lab.boss;
+          boss.x = lab.transmitter.x + Math.cos(elapsed * .82) * 45;
+          boss.y = lab.transmitter.y + Math.sin(elapsed * .82) * 30;
+          boss.timer -= dt;
+          if (boss.phase === "charge" && boss.timer <= 0) {
+            boss.phase = "blast";
+            boss.timer = .42;
+            boss.shockwave = 0;
+            showMessage("Guardian discharge · evade the expanding wave");
+            if (Math.hypot(player.x - boss.x, player.y - boss.y) < 175) {
+              hurtLabPlayer("Guardian shockwave hit");
+              if (state !== "playing") return;
+            }
+          } else if (boss.phase === "blast") {
+            boss.shockwave += dt * 470;
+            if (boss.timer <= 0) {
+              boss.phase = "exposed";
+              boss.timer = 1.65;
+              showMessage("CORE EXPOSED · pulse now");
+            }
+          } else if (boss.phase === "exposed" && boss.timer <= 0) {
+            boss.phase = "charge";
+            boss.timer = 1.35;
+            showMessage("Guardian shield restored · prepare to evade");
+          }
+        }
+
+        const world = lab.world;
+        const targetX = Math.max(0, Math.min(world.width - viewportWidth, player.x - viewportWidth / 2));
+        const targetY = Math.max(0, Math.min(world.height - viewportHeight, player.y - viewportHeight / 2));
+        const cameraEase = 1 - Math.exp(-dt * 8);
+        camera.x += (targetX - camera.x) * cameraEase;
+        camera.y += (targetY - camera.y) * cameraEase;
+      }
+
       function finishGame(won) {
         state = won ? "won" : "lost";
         overlay.classList.remove("hidden");
         scanButton.disabled = true;
         dialogIcon.textContent = won ? "✦" : "↻";
-        dialogEyebrow.textContent = won ? "Signal restored · expedition complete" : "The wilds have quieted";
-        dialogTitle.textContent = won ? "The beacon remembers." : "Lost in the quiet.";
-        dialogText.textContent = won
-          ? "Every echo is home. A warm light returns to the Quiet Wilds — this place is alive again."
-          : `You recovered ${echoes.filter(echo => echo.found).length} of ${TOTAL_ECHOES} echoes. Take a breath, then try another route through the wilds.`;
-        startButton.textContent = won ? "Explore again" : "Try again";
+        if (currentLevel === 2 && won) {
+          level3Unlocked = true;
+          localStorage.setItem("signalHunter.level3Unlocked", "true");
+          dialogEyebrow.textContent = "LEVEL 2 COMPLETE · NEW DEPTHS UNLOCKED";
+          dialogTitle.textContent = "A door below the forest.";
+          dialogText.textContent = "All five echoes are restored. An unknown carrier is rising from beneath the Quiet Wilds. The Secret Underground Laboratory is now unlocked.";
+          startButton.textContent = "Enter Level 3";
+        } else if (currentLevel === 3 && won) {
+          localStorage.setItem("signalHunter.level3Complete", "true");
+          dialogEyebrow.textContent = "LEVEL 3 COMPLETE · TRANSMITTER SILENCED";
+          dialogTitle.textContent = "The lab falls quiet.";
+          dialogText.textContent = "You cracked both frequency locks, recovered all three access keys, and shut down the unknown transmitter's guardian.";
+          startButton.textContent = "Replay Level 3";
+        } else if (currentLevel === 3) {
+          dialogEyebrow.textContent = "SUBLEVEL 03 · SIGNAL LOST";
+          dialogTitle.textContent = "The lab has you cornered.";
+          dialogText.textContent = "Robots, cameras, and the core are still active. Tune both harmonics, find the hidden passage, and time your pulses against the guardian.";
+          startButton.textContent = "Retry Level 3";
+        } else {
+          dialogEyebrow.textContent = won ? "Signal restored · expedition complete" : "The wilds have quieted";
+          dialogTitle.textContent = won ? "The beacon remembers." : "Lost in the quiet.";
+          dialogText.textContent = won
+            ? "Every echo is home. A warm light returns to the Quiet Wilds — this place is alive again."
+            : `You recovered ${echoes.filter(echo => echo.found).length} of ${TOTAL_ECHOES} echoes. Take a breath, then try another route through the wilds.`;
+          startButton.textContent = won ? "Explore again" : "Try again";
+        }
         updateHud();
       }
 
@@ -573,6 +853,35 @@
         scanTimer = SCAN_DURATION;
         cooldown = SCAN_COOLDOWN;
         pulseRadius = 18;
+        if (currentLevel === 3) {
+          const transmitterDistance = Math.hypot(lab.transmitter.x - player.x, lab.transmitter.y - player.y);
+          if (transmitterDistance <= SCAN_RADIUS) {
+            lab.transmitter.revealed = true;
+            showMessage("Unknown transmitter resolved · approach the core controls");
+          } else {
+            showMessage("Pulse returned · follow the radar deeper below");
+          }
+          if (lab.boss.active) {
+            const bossDistance = Math.hypot(lab.boss.x - player.x, lab.boss.y - player.y);
+            if (lab.boss.phase === "exposed" && bossDistance <= 360) {
+              lab.boss.health--;
+              playTone(lab.boss.health ? 930 : 1180, .28, .045, "triangle");
+              if (lab.boss.health <= 0) {
+                showMessage("CORE GUARDIAN DEFEATED");
+                finishGame(true);
+                return;
+              }
+              showMessage(`Core destabilized · ${lab.boss.health} shield nodes remain`);
+              updateHud();
+            } else if (lab.boss.phase !== "exposed") {
+              showMessage("Guardian shielded · evade the discharge and pulse the exposed core");
+            } else {
+              showMessage("Move closer to the exposed core before pulsing");
+            }
+          }
+          updateHud();
+          return;
+        }
         let revealed = 0;
         for (const echo of echoes) {
           if (!echo.found && Math.hypot(echo.x - player.x, echo.y - player.y) <= SCAN_RADIUS) {
@@ -585,6 +894,22 @@
       }
 
       function collides(x, y, radius) {
+        if (currentLevel === 3) {
+          const world = lab.world;
+          if (x < radius || y < radius || x > world.width - radius || y > world.height - radius) return true;
+          for (const [wallX, wallY, width, height] of lab.walls) {
+            if (touchesRect(x, y, radius, { x: wallX, y: wallY, width, height })) return true;
+          }
+          if (!lab.hiddenPassage.open && touchesRect(x, y, radius, {
+            x: lab.hiddenWall.x, y: lab.hiddenWall.y, width: lab.hiddenWall.width, height: lab.hiddenWall.height
+          })) return true;
+          for (const door of lab.lasers) {
+            if (labLaserActive(door) && touchesRect(x, y, radius, {
+              x: door.x - door.width / 2, y: door.y - door.height / 2, width: door.width, height: door.height
+            })) return true;
+          }
+          return false;
+        }
         if (x < radius || y < radius || x > WORLD.width - radius || y > WORLD.height - radius) return true;
         for (const [rx, ry, rw, rh] of rocks) {
           const nearestX = Math.max(rx - rw / 2, Math.min(x, rx + rw / 2));
@@ -648,6 +973,12 @@
           if (footsteps[i].life <= 0) footsteps.splice(i, 1);
         }
         updateSignalHud();
+        if (currentLevel === 3) {
+          updateLab(dt);
+          scanButton.disabled = cooldown > 0;
+          scanButton.textContent = cooldown > 0 ? `◎  Recharge ${cooldown.toFixed(1)}s` : "◎  Scan pulse";
+          return;
+        }
 
         for (const sentinel of sentinels) {
           sentinel.phase += dt * .72;
@@ -1030,7 +1361,7 @@
       }
 
       function drawRadar() {
-        const transmitter = echoes.find(echo => echo.radio);
+        const transmitter = currentLevel === 3 ? lab.transmitter : echoes.find(echo => echo.radio);
         const dx = transmitter.x - player.x;
         const dy = transmitter.y - player.y;
         const distance = Math.hypot(dx, dy);
@@ -1144,19 +1475,355 @@
         ctx.globalAlpha = 1;
       }
 
-      function draw() {
-        ctx.clearRect(0, 0, viewportWidth, viewportHeight);
-        drawGround();
-        drawTrail();
-        drawRocks(false);
-        drawTrees(false);
-        drawEchoes();
-        drawSentinels();
+      function drawLabGround() {
+        const gradient = ctx.createLinearGradient(0, 0, viewportWidth, viewportHeight);
+        gradient.addColorStop(0, "#102735");
+        gradient.addColorStop(.52, "#0b1e2c");
+        gradient.addColorStop(1, "#14263a");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, viewportWidth, viewportHeight);
+        const tile = 72;
+        const startX = Math.floor(camera.x / tile) * tile;
+        const startY = Math.floor(camera.y / tile) * tile;
+        for (let x = startX; x < camera.x + viewportWidth + tile; x += tile) {
+          for (let y = startY; y < camera.y + viewportHeight + tile; y += tile) {
+            const p = worldToScreen(x, y);
+            ctx.fillStyle = (Math.floor(x / tile) + Math.floor(y / tile)) % 2
+              ? "rgba(80, 148, 174, .045)" : "rgba(51, 105, 139, .055)";
+            ctx.fillRect(p.x + 2, p.y + 2, tile - 4, tile - 4);
+          }
+        }
+        ctx.strokeStyle = "rgba(72, 179, 217, .13)";
+        ctx.lineWidth = 1;
+        const circuitLines = [
+          [[120, 520], [350, 520], [350, 490]],
+          [[980, 520], [1020, 520], [1020, 475]],
+          [[1200, 845], [1300, 845], [1300, 900]],
+          [[1480, 480], [1540, 480], [1540, 420]]
+        ];
+        for (const route of circuitLines) {
+          ctx.beginPath();
+          route.forEach(([x, y], index) => {
+            const p = worldToScreen(x, y);
+            if (index === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          });
+          ctx.stroke();
+        }
+        for (const [x, y, radius] of [[320, 540, 145], [700, 535, 125], [1040, 535, 145], [1450, 560, 180], [830, 930, 155]]) {
+          const p = worldToScreen(x, y);
+          if (p.x < -radius || p.x > viewportWidth + radius || p.y < -radius || p.y > viewportHeight + radius) continue;
+          const glow = ctx.createRadialGradient(p.x, p.y, 3, p.x, p.y, radius);
+          glow.addColorStop(0, "rgba(54, 187, 235, .09)");
+          glow.addColorStop(1, "rgba(54, 187, 235, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, Math.PI * 2); ctx.fill();
+        }
+        for (const [x, y, label] of [[250, 195, "ARCHIVE"], [850, 185, "RELAY BAY"], [1370, 185, "CORE VAULT"], [850, 940, "SERVICE LEVEL"]]) {
+          const p = worldToScreen(x, y);
+          if (p.x < -90 || p.x > viewportWidth + 90 || p.y < -30 || p.y > viewportHeight + 30) continue;
+          ctx.fillStyle = "rgba(102, 194, 224, .29)";
+          ctx.font = "700 9px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(label, p.x, p.y);
+        }
+      }
+
+      function drawLabWalls() {
+        for (const [x, y, width, height] of lab.walls) {
+          const p = worldToScreen(x, y);
+          if (p.x + width < -20 || p.x > viewportWidth + 20 || p.y + height < -20 || p.y > viewportHeight + 20) continue;
+          ctx.fillStyle = "rgba(3, 10, 18, .62)";
+          ctx.fillRect(p.x, p.y, width, height);
+          ctx.shadowColor = "rgba(62, 190, 226, .42)";
+          ctx.shadowBlur = 9;
+          ctx.strokeStyle = "rgba(80, 195, 228, .62)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(p.x + 1, p.y + 1, width - 2, height - 2);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = "rgba(140, 217, 236, .23)";
+          const count = Math.max(1, Math.floor(width / 36));
+          for (let i = 0; i < count; i++) ctx.fillRect(p.x + i * 36 + 9, p.y + 6, 14, Math.max(2, height - 12));
+        }
+
+        const passage = lab.hiddenPassage;
+        if (passage.revealed || Math.hypot(passage.x - player.x, passage.y - player.y) < 190) {
+          const p = worldToScreen(lab.hiddenWall.x, lab.hiddenWall.y);
+          ctx.fillStyle = passage.open ? "rgba(68, 238, 210, .16)" : "rgba(11, 23, 35, .9)";
+          ctx.fillRect(p.x, p.y, lab.hiddenWall.width, lab.hiddenWall.height);
+          ctx.strokeStyle = passage.open ? "#64f0d7" : "#597c93";
+          ctx.setLineDash(passage.open ? [] : [5, 5]);
+          ctx.strokeRect(p.x + 1, p.y + 1, lab.hiddenWall.width - 2, lab.hiddenWall.height - 2);
+          ctx.setLineDash([]);
+          ctx.fillStyle = passage.open ? "#84ffe4" : "#a8cfde";
+          ctx.font = "700 8px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(passage.open ? "PASSAGE OPEN" : "SERVICE WALL", p.x + lab.hiddenWall.width / 2, p.y - 7);
+        }
+      }
+
+      function drawLabFixtures() {
+        const fixtures = [[330, 540], [700, 340], [1030, 540], [1450, 545], [820, 930], [1510, 900]];
+        for (const [x, y] of fixtures) {
+          const p = worldToScreen(x, y);
+          if (p.x < -36 || p.x > viewportWidth + 36 || p.y < -36 || p.y > viewportHeight + 36) continue;
+          const pulse = .65 + Math.sin(elapsed * 2.3 + x) * .2;
+          const glow = ctx.createRadialGradient(p.x, p.y - 7, 1, p.x, p.y - 7, 34);
+          glow.addColorStop(0, `rgba(76, 222, 255, ${.26 * pulse})`);
+          glow.addColorStop(1, "rgba(76, 222, 255, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath(); ctx.arc(p.x, p.y - 7, 34, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#263b4b";
+          ctx.strokeStyle = "#527b91";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.roundRect(p.x - 12, p.y - 13, 24, 19, 5); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#66e3ff";
+          ctx.shadowColor = "#48dfff";
+          ctx.shadowBlur = 12;
+          ctx.beginPath(); ctx.roundRect(p.x - 7, p.y - 9, 14, 4, 2); ctx.fill();
+          ctx.fillStyle = "#8ff1ff";
+          ctx.beginPath(); ctx.arc(p.x, p.y + 3, 2, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+        ctx.fillStyle = "rgba(65, 164, 196, .16)";
+        for (const [x, y, width] of [[170, 606, 205], [675, 606, 120], [960, 606, 190], [1330, 606, 140]]) {
+          const p = worldToScreen(x, y);
+          if (p.x + width < 0 || p.x > viewportWidth) continue;
+          for (let i = 0; i < width; i += 22) ctx.fillRect(p.x + i, p.y, 12, 3);
+        }
+      }
+
+      function drawLabCameras() {
+        for (const camera of lab.cameras) {
+          const p = worldToScreen(camera.x, camera.y);
+          if (p.x < -camera.range || p.x > viewportWidth + camera.range || p.y < -camera.range || p.y > viewportHeight + camera.range) continue;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.fillStyle = "rgba(255, 66, 104, .075)";
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, camera.range, camera.angle - .48, camera.angle + .48); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = "rgba(247, 91, 124, .14)";
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(camera.angle - .48) * camera.range, Math.sin(camera.angle - .48) * camera.range); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(camera.angle + .48) * camera.range, Math.sin(camera.angle + .48) * camera.range); ctx.stroke();
+          ctx.fillStyle = "#25394a";
+          ctx.strokeStyle = "#6e91a4";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(-12, -9, 24, 18, 5); ctx.fill(); ctx.stroke();
+          ctx.rotate(camera.angle);
+          ctx.fillStyle = "#f57987";
+          ctx.shadowColor = "#ff557a";
+          ctx.shadowBlur = 11;
+          ctx.beginPath(); ctx.arc(4, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawLabLasers() {
+        for (const door of lab.lasers) {
+          const p = worldToScreen(door.x, door.y);
+          const active = labLaserActive(door);
+          const color = active ? "#ff607f" : "#6ce9e7";
+          ctx.fillStyle = "#263a4a";
+          ctx.beginPath(); ctx.roundRect(p.x - 11, p.y - door.height / 2 - 7, 22, 14, 4); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(p.x - 11, p.y + door.height / 2 - 7, 22, 14, 4); ctx.fill();
+          ctx.fillStyle = active ? "rgba(255, 66, 105, .13)" : "rgba(76, 222, 224, .07)";
+          ctx.fillRect(p.x - 8, p.y - door.height / 2, 16, door.height);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = active ? 3 : 1.5;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = active ? 17 + Math.sin(elapsed * 11) * 5 : 6;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y - door.height / 2); ctx.lineTo(p.x, p.y + door.height / 2); ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = active ? "#ff9cad" : "#9affef";
+          ctx.beginPath(); ctx.arc(p.x, p.y - door.height / 2, 3, 0, Math.PI * 2); ctx.arc(p.x, p.y + door.height / 2, 3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawLabKeys() {
+        for (const accessKey of lab.keys) {
+          if (accessKey.found) continue;
+          const p = worldToScreen(accessKey.x, accessKey.y);
+          if (p.x < -25 || p.x > viewportWidth + 25 || p.y < -25 || p.y > viewportHeight + 25) continue;
+          const bob = Math.sin(elapsed * 3 + accessKey.x) * 3;
+          ctx.save();
+          ctx.translate(p.x, p.y + bob);
+          ctx.rotate(Math.PI / 4);
+          ctx.shadowColor = accessKey.color;
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = `${accessKey.color}55`;
+          ctx.fillRect(-12, -9, 24, 18);
+          ctx.fillStyle = accessKey.color;
+          ctx.fillRect(-8, -5, 16, 10);
+          ctx.fillStyle = "#122435";
+          ctx.fillRect(-5, -2, 10, 4);
+          ctx.restore();
+          ctx.fillStyle = "rgba(214, 240, 249, .7)";
+          ctx.font = "8px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("KEY", p.x, p.y + 23 + bob);
+        }
+      }
+
+      function drawLabConsoles() {
+        for (const station of lab.consoles) {
+          const p = worldToScreen(station.x, station.y);
+          if (p.x < -70 || p.x > viewportWidth + 70 || p.y < -70 || p.y > viewportHeight + 70) continue;
+          const tint = station.solved ? "#7bf0c4" : "#5dd7f1";
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.fillStyle = "rgba(0, 0, 0, .35)";
+          ctx.beginPath(); ctx.ellipse(5, 19, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#263c4b";
+          ctx.strokeStyle = "#5f8196";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(-31, -15, 62, 35, 6); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = station.solved ? "rgba(93, 231, 183, .2)" : "rgba(61, 190, 226, .17)";
+          ctx.beginPath(); ctx.roundRect(-24, -10, 48, 22, 3); ctx.fill();
+          ctx.strokeStyle = tint;
+          ctx.shadowColor = tint;
+          ctx.shadowBlur = 10;
+          ctx.strokeRect(-20, -7, 40, 16);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = tint;
+          ctx.font = "700 8px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(station.solved ? "LOCKED" : lab.frequencies[station.dial], 0, 4);
+          ctx.fillStyle = "#b7d7e4";
+          ctx.font = "700 7px Segoe UI, sans-serif";
+          ctx.fillText(station.title, 0, -21);
+          ctx.restore();
+          if (!station.solved && Math.hypot(station.x - player.x, station.y - player.y) < 160) {
+            ctx.fillStyle = "rgba(201, 230, 238, .83)";
+            ctx.font = "9px Segoe UI, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(station.hint, p.x, p.y + 39);
+            ctx.fillText("E tune · ENTER lock", p.x, p.y + 52);
+          }
+        }
+      }
+
+      function drawLabRobots() {
+        for (const robot of lab.robots) {
+          const p = worldToScreen(robot.x, robot.y);
+          if (p.x < -40 || p.x > viewportWidth + 40 || p.y < -40 || p.y > viewportHeight + 40) continue;
+          ctx.save();
+          ctx.translate(p.x, p.y + Math.sin(elapsed * 5 + robot.phase) * 1.5);
+          ctx.shadowColor = "#39cdea";
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = "#466579";
+          ctx.beginPath(); ctx.roundRect(-15, -12, 30, 23, 6); ctx.fill();
+          ctx.fillStyle = "#173247";
+          ctx.fillRect(-11, -7, 22, 11);
+          ctx.fillStyle = "#9ceeff";
+          ctx.fillRect(-7, -3, 5, 3); ctx.fillRect(2, -3, 5, 3);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = "#758e9a";
+          ctx.fillRect(-20, -7, 5, 12); ctx.fillRect(15, -7, 5, 12);
+          ctx.fillStyle = "#334958";
+          ctx.fillRect(-9, 10, 5, 5); ctx.fillRect(4, 10, 5, 5);
+          ctx.restore();
+        }
+      }
+
+      function drawLabTransmitter() {
+        const p = worldToScreen(lab.transmitter.x, lab.transmitter.y);
+        const pulse = .65 + Math.sin(elapsed * 4) * .2;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.shadowColor = "#62dfff";
+        ctx.shadowBlur = 22;
+        ctx.strokeStyle = "#90eaff";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(0, -41); ctx.lineTo(-12, -53); ctx.moveTo(0, -41); ctx.lineTo(12, -53); ctx.stroke();
+        ctx.fillStyle = `rgba(59, 202, 255, ${pulse * .23})`;
+        ctx.beginPath(); ctx.arc(0, 0, 59, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#35536a";
+        ctx.beginPath(); ctx.roundRect(-22, 5, 44, 30, 5); ctx.fill();
+        ctx.strokeStyle = "#8ae8ff";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-18, 9, 36, 20);
+        ctx.fillStyle = "#1c3041";
+        ctx.fillRect(-14, 12, 28, 14);
+        ctx.fillStyle = "#a8f3ff";
+        ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(0, 19, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = "#c5f6ff";
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("UNKNOWN CARRIER", p.x, p.y + 52);
+      }
+
+      function drawLabBoss() {
+        const boss = lab.boss;
+        const p = worldToScreen(boss.x, boss.y);
+        if (boss.phase === "blast") {
+          ctx.strokeStyle = `rgba(90, 225, 255, ${Math.max(.15, .75 - boss.shockwave / 420)})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(p.x, p.y, boss.shockwave, 0, Math.PI * 2); ctx.stroke();
+        }
+        const exposed = boss.phase === "exposed";
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.shadowColor = exposed ? "#c4ffea" : "#56cfff";
+        ctx.shadowBlur = exposed ? 26 : 17;
+        if (!exposed) {
+          ctx.strokeStyle = "rgba(78, 198, 255, .37)";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, 48 + Math.sin(elapsed * 5) * 3, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = "#304e67";
+        ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(27, -16); ctx.lineTo(32, 13); ctx.lineTo(17, 29); ctx.lineTo(-17, 29); ctx.lineTo(-32, 13); ctx.lineTo(-27, -16); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = exposed ? "#b9ffe1" : "#70d9ff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = exposed ? "#aaffd8" : "#10283b";
+        ctx.beginPath(); ctx.arc(0, 0, exposed ? 13 : 10, 0, Math.PI * 2); ctx.fill();
+        if (!exposed) {
+          ctx.fillStyle = "#ff6681";
+          ctx.beginPath(); ctx.arc(-9, -18, 3, 0, Math.PI * 2); ctx.arc(9, -18, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = i < boss.health ? "#8deeff" : "rgba(126, 181, 202, .25)";
+          ctx.beginPath(); ctx.arc(p.x - 15 + i * 15, p.y - 43, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = exposed ? "#d2ffef" : "#a9eaff";
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(exposed ? "CORE EXPOSED · PULSE" : "CORE GUARDIAN", p.x, p.y + 49);
+      }
+
+      function drawLab() {
+        drawLabGround();
+        drawLabCameras();
+        drawLabWalls();
+        drawLabFixtures();
+        drawLabLasers();
+        drawLabConsoles();
+        drawLabKeys();
+        drawLabRobots();
+        if (lab.transmitter.revealed && !lab.boss.active) drawLabTransmitter();
+        if (lab.boss.active) drawLabBoss();
         drawFootsteps();
         drawPlayer();
-        drawTrees(true);
-        drawRocks(true);
         drawPulse();
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, viewportWidth, viewportHeight);
+        if (currentLevel === 3) {
+          drawLab();
+        } else {
+          drawGround();
+          drawTrail();
+          drawRocks(false);
+          drawTrees(false);
+          drawEchoes();
+          drawSentinels();
+          drawFootsteps();
+          drawPlayer();
+          drawTrees(true);
+          drawRocks(true);
+          drawPulse();
+        }
         const vignette = ctx.createRadialGradient(viewportWidth / 2, viewportHeight / 2, viewportHeight * .2, viewportWidth / 2, viewportHeight / 2, viewportWidth * .72);
         vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
         vignette.addColorStop(1, "rgba(4, 12, 9, .34)");
@@ -1191,12 +1858,21 @@
         const key = event.key.toLowerCase();
         if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
         if (key === " " && !event.repeat) scan();
+        if (currentLevel === 3 && !event.repeat && (key === "e" || key === "enter")) handleLabInteraction(key);
         if (key === "enter" && state !== "playing") startGame();
         keys.add(key);
       });
       window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
       window.addEventListener("blur", () => keys.clear());
 
+      if (level3Unlocked) {
+        dialogEyebrow.textContent = "LEVEL 3 UNLOCKED · SUBLEVEL 03";
+        dialogTitle.textContent = "Enter the underground lab.";
+        dialogText.textContent = "The forest echoes led below the roots. Recover three access keys, tune both harmonic locks, uncover the hidden passage, and confront the unknown transmitter.";
+        startButton.textContent = "Enter Level 3";
+      } else {
+        startButton.textContent = "Begin Level 2";
+      }
       updateHud();
       updateSignalHud();
     })();
