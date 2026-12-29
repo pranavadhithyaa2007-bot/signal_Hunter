@@ -312,7 +312,10 @@
       const SCAN_DURATION = 1.65;
       const SCAN_COOLDOWN = 3.1;
       const keys = new Set();
-      const player = { x: 1100, y: 800, radius: 13, speed: 205, health: 3, invulnerable: 0, facing: 0 };
+      const player = {
+        x: 1100, y: 800, radius: 11, speed: 205, health: 3, invulnerable: 0,
+        direction: "down", vx: 0, vy: 0, walkTime: 0, footstepTimer: 0
+      };
       const camera = { x: 0, y: 0 };
       const echoes = [
         { x: 1060, y: 250, found: false, revealed: false, radio: true },
@@ -375,6 +378,9 @@
         const y = 40 + random() * (WORLD.height - 80);
         if (!nearTrail(x, y, 48)) groundDetails.push({ x, y, size: 2 + random() * 4, type: random() });
       }
+      const sortedTrees = trees.slice().sort((a, b) => a.y - b.y);
+      const sortedRocks = rocks.slice().sort((a, b) => a[1] - b[1]);
+      const footsteps = [];
 
       let state = "ready";
       let lastTime = 0;
@@ -426,6 +432,8 @@
           if (state !== "ready") resetGame();
           state = "playing";
           overlay.classList.add("hidden");
+          camera.x = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
+          camera.y = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
           updateHud();
           lastTime = performance.now();
         }
@@ -433,6 +441,11 @@
 
       function resetGame() {
         player.x = 1100; player.y = 800; player.health = 3; player.invulnerable = 0;
+        player.vx = 0; player.vy = 0; player.walkTime = 0; player.footstepTimer = 0;
+        player.direction = "down";
+        footsteps.length = 0;
+        camera.x = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
+        camera.y = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
         echoes.forEach(echo => { echo.found = false; echo.revealed = false; });
         sentinels.forEach((s, i) => { s.x = s.anchorX; s.y = s.anchorY; s.phase = [.3, 2.6, 4.1][i]; });
         scanTimer = 0; cooldown = 0; pulseRadius = 0; elapsed = 0; transientMessage = "";
@@ -481,7 +494,17 @@
           const nearestY = Math.max(ry - rh / 2, Math.min(y, ry + rh / 2));
           if ((x - nearestX) ** 2 + (y - nearestY) ** 2 < radius ** 2) return true;
         }
+        for (const tree of trees) {
+          const trunkRadius = 9;
+          if (Math.hypot(x - tree.x, y - tree.y - tree.r * .72) < radius + trunkRadius) return true;
+        }
         return false;
+      }
+
+      function emitFootstep() {
+        const backX = player.x - player.vx * .035 + (random() - .5) * 8;
+        const backY = player.y - player.vy * .035 + (random() - .5) * 5 + 9;
+        footsteps.push({ x: backX, y: backY, life: .42, size: 2 + random() * 2 });
       }
 
       function update(dt) {
@@ -496,14 +519,36 @@
         let dx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
         let dy = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
         const magnitude = Math.hypot(dx, dy);
-        if (magnitude) {
+        if (magnitude > 0) {
           dx /= magnitude; dy /= magnitude;
-          player.facing = Math.atan2(dy, dx);
-          const speed = player.speed * (keys.has("shift") ? 1.5 : 1);
-          const nx = player.x + dx * speed * dt;
-          const ny = player.y + dy * speed * dt;
-          if (!collides(nx, player.y, player.radius)) player.x = nx;
-          if (!collides(player.x, ny, player.radius)) player.y = ny;
+          if (Math.abs(dx) > Math.abs(dy)) player.direction = dx < 0 ? "left" : "right";
+          else player.direction = dy < 0 ? "up" : "down";
+        }
+        const speed = player.speed * (keys.has("shift") ? 1.5 : 1);
+        const response = 1 - Math.exp(-dt * (magnitude ? 19 : 23));
+        player.vx += (dx * speed - player.vx) * response;
+        player.vy += (dy * speed - player.vy) * response;
+        const oldX = player.x;
+        const oldY = player.y;
+        const nx = player.x + player.vx * dt;
+        const ny = player.y + player.vy * dt;
+        if (!collides(nx, player.y, player.radius)) player.x = nx;
+        else player.vx = 0;
+        if (!collides(player.x, ny, player.radius)) player.y = ny;
+        else player.vy = 0;
+        const moved = Math.hypot(player.x - oldX, player.y - oldY) > .3;
+        const speedRatio = Math.min(1, Math.hypot(player.vx, player.vy) / (player.speed * 1.5));
+        if (moved) {
+          player.walkTime += dt * (keys.has("shift") ? 14 : 10) * Math.max(.45, speedRatio);
+          player.footstepTimer -= dt;
+          if (player.footstepTimer <= 0) {
+            emitFootstep();
+            player.footstepTimer = keys.has("shift") ? .22 : .32;
+          }
+        }
+        for (let i = footsteps.length - 1; i >= 0; i--) {
+          footsteps[i].life -= dt;
+          if (footsteps[i].life <= 0) footsteps.splice(i, 1);
         }
 
         for (const sentinel of sentinels) {
@@ -523,8 +568,12 @@
             player.health--;
             player.invulnerable = 1.45;
             const push = 35 / (distance || 1);
-            player.x += (player.x - sentinel.x) * push;
-            player.y += (player.y - sentinel.y) * push;
+            const pushedX = player.x + (player.x - sentinel.x) * push;
+            const pushedY = player.y + (player.y - sentinel.y) * push;
+            if (!collides(pushedX, player.y, player.radius)) player.x = pushedX;
+            if (!collides(player.x, pushedY, player.radius)) player.y = pushedY;
+            player.vx = 0;
+            player.vy = 0;
             showMessage("Sentinel contact · keep moving");
             updateHud();
             if (player.health <= 0) { finishGame(false); return; }
@@ -543,8 +592,11 @@
         const target = echoes.find(echo => !echo.found);
         if (target) {
           const targetAngle = Math.atan2(target.y - player.y, target.x - player.x);
-          camera.x = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
-          camera.y = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
+          const targetX = Math.max(0, Math.min(WORLD.width - viewportWidth, player.x - viewportWidth / 2));
+          const targetY = Math.max(0, Math.min(WORLD.height - viewportHeight, player.y - viewportHeight / 2));
+          const cameraEase = 1 - Math.exp(-dt * 8);
+          camera.x += (targetX - camera.x) * cameraEase;
+          camera.y += (targetY - camera.y) * cameraEase;
           drawCompass(targetAngle, target.radio ? "SIGNAL" : "ECHO");
         }
         scanButton.disabled = cooldown > 0;
@@ -628,8 +680,9 @@
         }
       }
 
-      function drawRocks() {
-        for (const [x, y, w, h] of rocks.slice().sort((a, b) => a[1] - b[1])) {
+      function drawRocks(foreground) {
+        for (const [x, y, w, h] of sortedRocks) {
+          if ((y > player.y) !== foreground) continue;
           const p = worldToScreen(x, y);
           if (p.x < -w || p.x > viewportWidth + w || p.y < -h || p.y > viewportHeight + h) continue;
           ctx.fillStyle = "rgba(0,0,0,.27)";
@@ -648,8 +701,9 @@
         }
       }
 
-      function drawTrees() {
-        for (const tree of trees.slice().sort((a, b) => a.y - b.y)) {
+      function drawTrees(foreground) {
+        for (const tree of sortedTrees) {
+          if ((tree.y + tree.r * .72 > player.y) !== foreground) continue;
           const p = worldToScreen(tree.x, tree.y);
           if (p.x < -65 || p.x > viewportWidth + 65 || p.y < -76 || p.y > viewportHeight + 76) continue;
           const colors = ["#304b35", "#3b5739", "#2d4633", "#49613b"];
@@ -763,21 +817,117 @@
 
       function drawPlayer() {
         const p = worldToScreen(player.x, player.y);
-        if (player.invulnerable > 0 && Math.floor(elapsed * 12) % 2 === 0) return;
-        ctx.fillStyle = "rgba(0,0,0,.28)";
-        ctx.beginPath(); ctx.ellipse(p.x, p.y + 14, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
+        const moving = Math.hypot(player.vx, player.vy) > 15;
+        const stride = moving ? Math.sin(player.walkTime) : 0;
+        const bob = moving ? Math.abs(Math.sin(player.walkTime)) * 1.8 : Math.sin(elapsed * 2) * .45;
+        const facingSide = player.direction === "left" || player.direction === "right";
+        const facingLeft = player.direction === "left";
+        const opacity = player.invulnerable > 0 && Math.floor(elapsed * 12) % 2 === 0 ? .38 : 1;
+        const shadow = ctx.createRadialGradient(p.x, p.y + 14, 2, p.x, p.y + 14, 21);
+        shadow.addColorStop(0, "rgba(3, 10, 7, .42)");
+        shadow.addColorStop(1, "rgba(3, 10, 7, 0)");
+        ctx.fillStyle = shadow;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y + 14, 21, 10, 0, 0, Math.PI * 2); ctx.fill();
         ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(player.facing);
-        ctx.shadowColor = "rgba(169, 255, 193, .7)";
-        ctx.shadowBlur = 17;
-        ctx.fillStyle = "#b5f3b2";
-        ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#264438";
-        ctx.beginPath(); ctx.arc(2, 0, 7, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#e3ffd1";
-        ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(6, -4); ctx.lineTo(6, 4); ctx.closePath(); ctx.fill();
+        ctx.translate(p.x, p.y - bob);
+        ctx.globalAlpha = opacity;
+
+        const bootY = 11 + stride * 3;
+        const otherBootY = 11 - stride * 3;
+        ctx.fillStyle = "#3c3028";
+        ctx.beginPath();
+        ctx.ellipse(-5, bootY + 3, 4.7, 3.2, -.12, 0, Math.PI * 2);
+        ctx.ellipse(5, otherBootY + 3, 4.7, 3.2, .12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#73503a";
+        ctx.beginPath();
+        ctx.roundRect(-8, bootY - 1, 6, 8, 2);
+        ctx.roundRect(2, otherBootY - 1, 6, 8, 2);
+        ctx.fill();
+        ctx.fillStyle = "#bd9664";
+        ctx.fillRect(-7, bootY, 4, 1.4);
+        ctx.fillRect(3, otherBootY, 4, 1.4);
+
+        ctx.strokeStyle = "#536349";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-7, -3); ctx.lineTo(-8 - stride * 1.5, 5);
+        ctx.moveTo(7, -3); ctx.lineTo(8 + stride * 1.5, 5);
+        ctx.stroke();
+        if (player.direction === "up" || facingSide) {
+          const packX = facingSide ? (facingLeft ? 7 : -7) : 0;
+          ctx.fillStyle = "#80563c";
+          ctx.beginPath(); ctx.roundRect(packX - 5, -4, 10, 14, 3); ctx.fill();
+          ctx.fillStyle = "#c0945c";
+          ctx.fillRect(packX - 3, 0, 6, 2);
+          ctx.fillStyle = "#503e30";
+          ctx.beginPath(); ctx.arc(packX, 7, 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#607452";
+        ctx.beginPath();
+        ctx.roundRect(-9, -8, 18, 19, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#394a38";
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        ctx.fillStyle = "#d5b27b";
+        ctx.beginPath(); ctx.roundRect(-3.2, -13, 6.4, 6, 2); ctx.fill();
+        ctx.fillStyle = "#c97f57";
+        ctx.beginPath();
+        ctx.moveTo(-7, -10); ctx.lineTo(0, -6); ctx.lineTo(7, -10); ctx.lineTo(5, -6); ctx.lineTo(0, -3); ctx.lineTo(-5, -6);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#8a5940";
+        ctx.beginPath(); ctx.ellipse(0, -19, 7.3, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#e0bc88";
+        ctx.beginPath(); ctx.ellipse(0, -19, 5.7, 6.6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#574636";
+        ctx.beginPath();
+        ctx.moveTo(-6, -21); ctx.quadraticCurveTo(-3, -29, 3, -25); ctx.quadraticCurveTo(8, -23, 5, -19); ctx.lineTo(-5, -18); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#d29a57";
+        if (facingSide) {
+          ctx.beginPath(); ctx.ellipse(facingLeft ? -6 : 6, -23, 4.2, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.ellipse(0, -25, 7.4, 3.2, -.04, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#704c38";
+        if (!facingSide) {
+          ctx.beginPath(); ctx.ellipse(0, -22.8, 7.5, 2, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        if (player.direction === "down") {
+          ctx.fillStyle = "#3f3c30";
+          ctx.beginPath(); ctx.arc(-2.2, -19.5, .8, 0, Math.PI * 2); ctx.arc(2.2, -19.5, .8, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#e3c18d";
+          ctx.beginPath(); ctx.arc(0, -17.5, 1, 0, Math.PI * 2); ctx.fill();
+        } else if (facingSide) {
+          ctx.fillStyle = "#3f3c30";
+          ctx.beginPath(); ctx.arc(facingLeft ? -3.2 : 3.2, -19.5, .9, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.strokeStyle = "rgba(224, 194, 137, .45)";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(-3, -18); ctx.quadraticCurveTo(0, -15, 3, -18); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(255, 229, 174, .52)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-5, -2); ctx.lineTo(4, 6); ctx.stroke();
+        ctx.fillStyle = "#e3d39b";
+        ctx.beginPath(); ctx.arc(4, 6, 2, 0, Math.PI * 2); ctx.fill();
+
+        ctx.globalAlpha = 1;
         ctx.restore();
+      }
+
+      function drawFootsteps() {
+        for (const step of footsteps) {
+          const p = worldToScreen(step.x, step.y);
+          const alpha = Math.min(1, step.life / .42) * .22;
+          ctx.fillStyle = `rgba(208, 190, 133, ${alpha})`;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, step.size, step.size * .55, player.direction === "left" ? -.4 : .4, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       function drawPulse() {
@@ -830,12 +980,15 @@
         ctx.clearRect(0, 0, viewportWidth, viewportHeight);
         drawGround();
         drawTrail();
-        drawRocks();
-        drawTrees();
+        drawRocks(false);
+        drawTrees(false);
         drawEchoes();
         drawSentinels();
-        drawPulse();
+        drawFootsteps();
         drawPlayer();
+        drawTrees(true);
+        drawRocks(true);
+        drawPulse();
         drawCompass();
         drawMessage();
         const vignette = ctx.createRadialGradient(viewportWidth / 2, viewportHeight / 2, viewportHeight * .2, viewportWidth / 2, viewportHeight / 2, viewportWidth * .72);
